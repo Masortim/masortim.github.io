@@ -1,0 +1,1839 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Часы — во всё окно браузера (автостарт)</title>
+<style>
+.fsc{
+  --bg:#f7f8fb; --ink:#10151f; --sub:#4b5566; --tick:#6f7a8c; --face:#fff; --ring:#c9d0dc;
+  --hour:#10151f; --min:#10151f; --sec:#1f55d6; --num:#3f4959;
+  --panel:#e9edf4; --panel-on:#fff; --line:#7c8798; --bar:#f7f8fb;
+  --cta:#1b4fc4; --cta-ink:#fff; --focus:#1b4fc4;
+  --w-time:760; --w-hour:7; --w-min:4.6; --w-sec:1.8; --cap:round;
+  position:relative; display:flex; flex-direction:column; padding:0; overflow:hidden;
+  background:var(--bg); color:var(--ink); border-color:var(--ring);
+  -webkit-tap-highlight-color:transparent;
+}
+.fsc[data-surface="dark"]{
+  --bg:#0c0f16; --ink:#f1f4f9; --sub:#aab4c4; --tick:#8791a3; --face:#131824; --ring:#2b3446;
+  --hour:#f1f4f9; --min:#f1f4f9; --sec:#85aeff; --num:#b7c0cf;
+  --panel:#1c2331; --panel-on:#39455c; --line:#8390a6; --bar:#0c0f16;
+  --cta:#a9c4ff; --cta-ink:#0c1530; --focus:#a9c4ff;
+}
+
+/* ---------- looks ---------- */
+.fsc[data-skin="classroom"]{
+  --bg:#fff; --ink:#0d2350; --sub:#2f4468; --tick:#0d2350; --face:#fff; --ring:#0d2350;
+  --hour:#0d2350; --min:#0d2350; --sec:#c4281c; --num:#0d2350;
+  --panel:#e8edf7; --bar:#fff; --cta:#0d2350; --focus:#c4281c;
+  --w-time:850; --w-hour:10; --w-min:6; --w-sec:2.2;
+}
+.fsc[data-skin="black"]{
+  --bg:#000; --ink:#b9bdc3; --sub:#8e949c; --tick:#757b84; --face:#000; --ring:#23262b;
+  --hour:#b9bdc3; --min:#b9bdc3; --sec:#c98d62; --num:#8e949c;
+  --panel:#15171a; --panel-on:#343940; --line:#757b84; --bar:#000;
+  --cta:#2d3238; --cta-ink:#d5d8dc; --focus:#c98d62;
+  --w-time:560; --w-hour:5.6; --w-min:3.8; --w-sec:1.5;
+}
+.fsc[data-skin="paper"]{
+  --bg:#f4ecdc; --ink:#33291f; --sub:#675846; --tick:#85745d; --face:#faf5ea; --ring:#cdbd9f;
+  --hour:#33291f; --min:#33291f; --sec:#a5412a; --num:#5a4b3a;
+  --panel:#e8dcc4; --panel-on:#fffaf0; --line:#85745d; --bar:#f4ecdc;
+  --cta:#5b4632; --cta-ink:#fffaf0; --focus:#a5412a;
+  --w-time:480; --w-hour:4.6; --w-min:2.8; --w-sec:1.1;
+}
+.fsc[data-skin="sky"]{
+  --bg:var(--sky-top,#0a589e); --ink:#fff; --sub:#fff; --tick:#dbe6f5; --face:rgba(8,16,44,.2); --ring:rgba(255,255,255,.42);
+  --hour:#fff; --min:#fff; --sec:#ffd489; --num:#eef4ff;
+  --panel:rgba(8,16,44,.42); --panel-on:rgba(255,255,255,.26); --line:#cbd8ec; --bar:transparent;
+  --cta:#fff; --cta-ink:#12284f; --focus:#ffd489;
+  --w-time:600; --w-hour:6; --w-min:3.8; --w-sec:1.5;
+  background:linear-gradient(to bottom,var(--sky-top,#0a589e),var(--sky-bottom,#2274aa));
+}
+.fsc[data-skin="sky"]::before{
+  content:""; position:absolute; inset:0; pointer-events:none; opacity:var(--sky-stars,0);
+  background-image:var(--sky-scatter,none);
+}
+.fsc > :not(dialog){position:relative} /* not the dialogs: they must stay fixed to the screen */
+
+/* ---------- bars ---------- */
+.fsc-bar{display:flex; flex-wrap:wrap; align-items:center; gap:10px 14px; padding:12px 16px; z-index:2}
+.fsc-bar .fsc-push{margin-inline-start:auto}
+.fsc-btn{
+  appearance:none; font:inherit; font-size:.95rem; font-weight:650; line-height:1.25; color:var(--ink);
+  background:var(--panel); border:1px solid transparent; border-radius:12px; min-height:46px; min-width:46px; padding:8px 14px;
+  display:inline-flex; align-items:center; justify-content:center; gap:8px; cursor:pointer; text-align:center;
+}
+.fsc-btn svg{width:20px; height:20px; flex:none; fill:none; stroke:currentColor; stroke-width:2; stroke-linecap:round; stroke-linejoin:round}
+@media (hover:hover){.fsc-btn:hover{border-color:var(--line)}}
+.fsc-btn--go{background:var(--cta); color:var(--cta-ink); padding-inline:18px}
+.fsc-btn[aria-disabled="true"]{opacity:.45}
+.fsc :is(button,select,summary):focus-visible,.fsc input:focus-visible + span,.fsc-row input:focus-visible{outline:3px solid var(--focus); outline-offset:2px}
+.fsc[data-input="pointer"] :is(button,summary):focus-visible,.fsc[data-input="pointer"] .fsc-seg input:focus-visible + span{outline:none}
+.fsc-stage:focus{outline:none}
+
+.fsc-seg{border:0; margin:0; padding:3px; min-width:0; display:flex; flex-wrap:wrap; gap:3px; background:var(--panel); border-radius:13px}
+.fsc-seg label{position:relative; flex:1 1 auto; cursor:pointer; display:flex}
+.fsc-seg input,.fsc-skins input{position:absolute; opacity:0; width:100%; height:100%; inset:0; margin:0; cursor:pointer}
+.fsc-seg span{
+  flex:1; display:flex; align-items:center; justify-content:center; gap:6px; min-height:44px; min-width:44px; padding:6px 13px; border-radius:10px;
+  border:1px solid transparent; font-size:.95rem; font-weight:650; line-height:1.2; text-align:center;
+}
+.fsc-seg input:checked + span{background:var(--panel-on); border-color:var(--line)}
+/* the tick keeps its room when it is not shown, so choosing never moves a button */
+.fsc-tick{display:inline-flex; align-items:center; gap:6px}
+.fsc-tick::before{content:"✓"; visibility:hidden; font-weight:800}
+.fsc-seg input:checked + .fsc-tick::before,[aria-pressed="true"] .fsc-tick::before{visibility:visible}
+[aria-pressed="true"].fsc-btn{background:var(--panel-on); border-color:var(--line)}
+
+
+.fsc-skins{border:0; margin:0; padding:0; min-width:0; display:flex; align-items:center; gap:6px}
+.fsc-skins-name{font-size:.9rem; color:var(--sub); margin-inline-end:4px; display:grid}
+.fsc-skins-name b{color:var(--ink)}
+/* every name lies in the same cell, so the widest one sets the width */
+.fsc-skins-name > *{grid-area:1/1; white-space:nowrap}
+.fsc-skins-name > i{visibility:hidden; font-style:normal}
+.fsc-skins label{position:relative; width:44px; height:44px; display:grid; place-items:center; flex:none}
+.fsc-skins label span{width:32px; height:32px; border-radius:50%; border:2px solid var(--line); background:var(--sw); box-shadow:inset 0 0 0 0 transparent; display:grid; place-items:center}
+.fsc-skins label span::after{content:""; width:12px; height:12px; border-radius:50%; background:var(--sw-ink)}
+.fsc-skins input:checked + span{outline:3px solid var(--ink); outline-offset:2px}
+.fsc:not([data-input="pointer"]) .fsc-skins input:focus-visible + span{outline:3px solid var(--focus); outline-offset:4px}
+.fsc-sw-standard{--sw:linear-gradient(90deg,#fff 50%,#10151f 50%); --sw-ink:#4d7fe8}
+.fsc-sw-classroom{--sw:#fff; --sw-ink:#0d2350}
+.fsc-sw-black{--sw:#000; --sw-ink:#b9bdc3}
+.fsc-sw-paper{--sw:#f4ecdc; --sw-ink:#5b4632}
+.fsc-sw-sky{--sw:linear-gradient(#0a589e,#a64e3e); --sw-ink:#fff}
+
+/* ---------- clock ---------- */
+.fsc-stage{
+  height:clamp(280px,48vh,640px); height:clamp(280px,48svh,640px); padding:8px 20px; min-width:0;
+  display:flex; align-items:center; justify-content:center; overflow:hidden;
+}
+.fsc-face{display:flex; flex-direction:column; align-items:center; justify-content:center; gap:var(--fit-gap,16px); max-width:100%; margin-inline-end:var(--side,0px)}
+.fsc[data-layout="row"] .fsc-face{flex-direction:row-reverse}
+.fsc-words{display:flex; flex-direction:column; align-items:center; text-align:center; min-width:0}
+.fsc-time{
+  display:flex; align-items:baseline; justify-content:center; white-space:nowrap; font-size:var(--fit-time,64px); line-height:1;
+  font-weight:var(--w-time); font-variant-numeric:tabular-nums lining-nums; letter-spacing:0;
+}
+.fsc-digits{direction:ltr; unicode-bidi:isolate}
+.fsc-period{font-size:.42em; font-weight:650; min-width:var(--fit-period,0)}
+#fullscreenClockPeriodBefore{text-align:end}
+.fsc-period:empty{display:none}
+#fullscreenClockPeriodBefore{margin-inline-end:.3em}
+#fullscreenClockPeriodAfter{margin-inline-start:.3em}
+.fsc-meta{
+  display:flex; flex-wrap:wrap; justify-content:center; gap:0 .6em; margin-top:.35em; color:var(--sub);
+  font-size:var(--fit-meta,18px); line-height:1.4; font-weight:500; font-variant-numeric:tabular-nums;
+}
+.fsc-dot{display:none}
+/* two lines: date above, time zone below, no dot left hanging at the end of the first */
+.fsc[data-meta="2"] .fsc-meta{flex-direction:column; align-items:center}
+.fsc.has-date:not([data-meta="2"]) .fsc-dot{display:inline}
+.fsc-dial{width:var(--fit-dial,240px); height:var(--fit-dial,240px); display:block; flex:none}
+.fsc[data-view="digital"] .fsc-dial,.fsc[data-view="analog"] .fsc-time{display:none}
+.fsc[data-view="analog"] .fsc-face{flex-direction:column-reverse; gap:0}
+.fsc-ruler{position:absolute!important; visibility:hidden; white-space:nowrap; font-size:60px; line-height:1; left:0; top:0; pointer-events:none;
+  font-weight:var(--w-time); font-variant-numeric:tabular-nums lining-nums; letter-spacing:0; direction:ltr}
+.fsc-ruler--meta{font-weight:500; font-size:15px}
+.fsc-rulers{position:absolute!important; width:0; height:0; overflow:hidden}
+
+.fsc-dial .face{fill:var(--face); stroke:var(--ring); stroke-width:1.4}
+.fsc-dial line{stroke:var(--tick)}
+.fsc-dial .major{stroke-width:2.6}
+.fsc-dial .minor{stroke-width:1; opacity:.75}
+.fsc-dial text{fill:var(--num); font-size:15px; font-weight:650; text-anchor:middle; font-variant-numeric:lining-nums}
+.fsc-dial .other{display:none}
+.fsc-dial .hand{stroke-linecap:var(--cap); transform-origin:100px 100px; transform-box:view-box}
+.fsc-dial .hour{stroke:var(--hour); stroke-width:var(--w-hour)}
+.fsc-dial .min{stroke:var(--min); stroke-width:var(--w-min)}
+.fsc-dial .sec{stroke:var(--sec); stroke-width:var(--w-sec)}
+.fsc-dial .pin{fill:var(--sec)}
+.fsc.no-seconds .fsc-dial .sec{display:none}
+.fsc.no-seconds .fsc-dial .pin{fill:var(--hour)}
+
+.fsc[data-skin="classroom"] .other{display:inline}
+.fsc[data-skin="classroom"] .fsc-dial text{font-size:18px; font-weight:800}
+.fsc[data-skin="classroom"] .fsc-dial .face{stroke-width:3}
+.fsc[data-skin="classroom"] .fsc-dial .major{stroke-width:3.4}
+.fsc[data-skin="classroom"] .fsc-dial .minor{stroke-width:1.4; opacity:1}
+.fsc[data-skin="black"] .minor{display:none}
+.fsc[data-skin="paper"] .fsc-dial .major{stroke-width:1.6}
+.fsc[data-skin="paper"] .fsc-dial .minor{stroke-width:.7}
+.fsc[data-skin="paper"] .fsc-dial text{font-weight:500}
+
+/* ---------- filling the screen ---------- */
+.fsc-close{display:none}
+html.fsc-lock,html.fsc-lock body{overflow:hidden; overscroll-behavior:none}
+/* Safari samples the page colour once for its bars: no fading on the way there or back */
+html.fsc-steady,html.fsc-steady body{transition:none!important}
+.fsc:fullscreen{width:100%; height:100%; max-width:none; margin:0; border:0; border-radius:0}
+.fsc:-webkit-full-screen{width:100%; height:100%; max-width:none; margin:0; border:0; border-radius:0}
+.fsc[data-expanded="page"]{
+  position:fixed; inset:0; width:100%; height:100vh; height:100dvh; max-width:none; margin:0; border:0; border-radius:0;
+  z-index:890; /* above the QR button (880), below the consent banner (900) */
+}
+.fsc:not([data-expanded="none"]) .fsc-bar{
+  position:absolute; inset-inline:0; background:var(--bar);
+  padding-left:max(16px,env(safe-area-inset-left)); padding-right:max(16px,env(safe-area-inset-right));
+}
+.fsc[data-skin="sky"]:not([data-expanded="none"]) .fsc-bar{background:rgba(8,16,44,.5)}
+.fsc:not([data-expanded="none"]) .fsc-bar--top{top:var(--clear-top,0px); padding-top:max(12px,env(safe-area-inset-top))}
+.fsc:not([data-expanded="none"]) .fsc-bar--bottom{bottom:var(--clear-bottom,0px); padding-bottom:max(12px,env(safe-area-inset-bottom))}
+.fsc:not([data-expanded="none"]) .fsc-stage{
+  height:auto; flex:1 1 auto;
+  padding:calc(var(--edge-top,40px) + var(--clear-top,0px)) max(2.5vw,env(safe-area-inset-right)) calc(var(--edge-bottom,40px) + var(--clear-bottom,0px)) max(2.5vw,env(safe-area-inset-left));
+}
+/* fades out, comes back at once: a Tab press must find the buttons already there */
+.fsc.is-idle:not([data-expanded="none"]) .fsc-bar{opacity:0; visibility:hidden; pointer-events:none; transition:opacity .2s ease,visibility .2s}
+.fsc.is-idle:not([data-expanded="none"]){cursor:none}
+.fsc[data-expanded="page"] .fsc-close{
+  display:inline-flex; position:absolute; z-index:3; inset-inline-end:max(12px,env(safe-area-inset-right));
+  top:calc(var(--clear-top,0px) + max(12px,env(safe-area-inset-top)));
+}
+.fsc[data-expanded="page"] #fullscreenClockBtnFullscreen{display:none}
+.fsc[data-expanded="page"] .fsc-bar--top{padding-inline-end:calc(max(12px,env(safe-area-inset-right)) + 130px)}
+.fsc[data-expanded="page"].is-idle .fsc-close{opacity:.62}
+.fsc.is-low .fsc-close{top:calc(var(--clear-top,0px) + 6px); padding:0}
+.fsc.is-low .fsc-close span{position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%)}
+.fsc.is-low.is-folded .fsc-btn--more{width:46px; padding:0; margin:0}
+.fsc.is-low.is-folded .fsc-btn--more span{position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%)}
+/* too low for two bars: the other controls are in the settings */
+.fsc.is-folded .fsc-bar--bottom{display:none}
+/* The clock can fill the space between the two corner buttons. */
+.fsc[data-expanded="page"].is-folded .fsc-bar--top{background:transparent; pointer-events:none}
+.fsc[data-expanded="page"].is-folded:not(.is-idle) .fsc-btn--more{pointer-events:auto}
+.fsc[data-expanded="page"].is-folded :is(.fsc-btn--more,.fsc-close){border-color:currentColor}
+.fsc-folded{display:flex; flex-wrap:wrap; gap:10px; padding:12px 0; border-bottom:1px solid var(--panel)}
+.fsc-folded:empty{display:none}
+.fsc-folded .fsc-push{margin:0}
+.fsc-folded .fsc-seg span{padding-inline:8px}
+.fsc-folded .fsc-skins{flex:1 1 100%; flex-wrap:wrap}
+.fsc-folded .fsc-skins-name{flex:1 1 100%}
+
+.fsc-toast{
+  position:absolute!important; left:50%; bottom:calc(var(--bar-bottom,72px) + 10px + var(--clear-bottom,0px)); transform:translateX(-50%); z-index:4; width:max-content; max-width:calc(100% - 32px);
+  background:#1c2432; color:#fff; border:1px solid #6b7688; border-radius:12px; padding:10px 16px; font-size:.95rem; line-height:1.4; text-align:center;
+  opacity:0; visibility:hidden; pointer-events:none; transition:opacity .18s ease,visibility .18s;
+}
+.fsc-toast.show{opacity:1; visibility:visible}
+.fsc[data-expanded="page"] .fsc-toast{
+  bottom:calc(var(--bar-bottom,0px) + var(--clear-bottom,0px) + 3px + var(--notice-lift,0px));
+  padding:3px 8px; font-size:.875rem; line-height:1.25; border-radius:8px;
+}
+.fsc[data-expanded="page"] .fsc-toast.in-corner{
+  left:auto; inset-inline-start:4px; transform:none; max-width:min(24%,18rem);
+  font-size:.75rem; padding:2px 3px; line-height:1.15; overflow-wrap:anywhere;
+}
+.fsc[data-expanded="page"][data-view="analog"] .fsc-toast.in-corner{
+  inset-inline-start:2px; max-width:min(22%,18rem); padding:1px; line-height:1.1; letter-spacing:-.035em;
+}
+
+/* ---------- settings ---------- */
+.fsc-dialog{
+  border:1px solid var(--line); border-radius:16px; padding:0; width:min(480px,calc(100vw - 24px)); max-height:min(720px,calc(100dvh - 24px)); overflow:auto;
+  background:var(--dlg,#fff); color:var(--dlg-ink,#10151f); overscroll-behavior:contain;
+  --ink:#10151f; --sub:#4b5566; --panel:#e9edf4; --panel-on:#fff; --line:#7c8798; --focus:#1b4fc4; --dlg:#fff;
+}
+.fsc[data-surface="dark"] .fsc-dialog{--dlg:#171c27; --dlg-ink:#eef2f8; --ink:#eef2f8; --sub:#aab4c4; --panel:#252d3c; --panel-on:#445067; --line:#8390a6; --focus:#a9c4ff; color-scheme:dark}
+.fsc[data-skin="black"] .fsc-dialog{--dlg:#101214; --dlg-ink:#c6cacf; --ink:#c6cacf; --sub:#979da5; --panel:#1d2024; --panel-on:#3a4048; --focus:#c98d62}
+.fsc-dialog::backdrop{background:rgba(0,0,0,.5)}
+.fsc-dialog-head{position:sticky; top:0; z-index:1; display:flex; align-items:center; justify-content:space-between; gap:12px; padding:10px 10px 10px 18px; background:var(--dlg); border-bottom:1px solid var(--panel)}
+[dir="rtl"] .fsc-dialog-head{padding:10px 18px 10px 10px}
+.fsc-dialog-head h2{font-size:1.1rem; margin:0}
+.fsc-dialog-body{padding:4px 18px 18px}
+.fsc-row{display:flex; align-items:center; justify-content:space-between; gap:14px; min-height:52px; padding:8px 0; border-bottom:1px solid var(--panel); line-height:1.4}
+.fsc-row > span:first-child{min-width:0; flex:1 1 auto}
+.fsc-row input[type="checkbox"]{accent-color:var(--focus); width:24px; height:24px; flex:none; margin:0 4px}
+.fsc-row--wrap{flex-wrap:wrap}
+.fsc-note{display:block; font-size:.86rem; color:var(--sub)}
+.fsc-note:empty{display:none}
+.fsc-select{font:inherit; font-size:1rem; color:var(--ink); background:var(--panel); border:1px solid var(--line); border-radius:10px; min-height:44px; padding:6px 10px; max-width:60%}
+.fsc-status{flex:1 1 0; min-width:0; font-size:.9rem; font-weight:600; line-height:1.25; text-align:end} /* in the part of the window that never scrolls away */
+.fsc-row[hidden]{display:none}
+.fsc-actions{display:flex; flex-wrap:wrap; gap:10px; margin-top:16px}
+.fsc-keys{margin:0; padding:0; list-style:none}
+.fsc-keys li{padding:9px 0; border-bottom:1px solid var(--panel)}
+.fsc-sr{position:absolute!important; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap}
+
+/* ---------- narrow and low screens ---------- */
+@media (max-width:640px){
+  .fsc-bar{padding:10px 12px; gap:8px}
+  .fsc-bar--top .fsc-btn--go{flex:1 1 auto}
+  .fsc-bar .fsc-seg.fsc-push{flex:1 1 100%; margin:0}
+  .fsc-bar--top .fsc-seg label{flex:1 1 0; min-width:min-content}
+  .fsc-seg span{padding-inline:5px; gap:4px; font-size:.92rem}
+  /* low enough for the dial and the first buttons below it to be seen at once */
+  .fsc-stage{height:clamp(250px,38vh,360px); height:clamp(250px,38svh,360px); padding:4px 12px}
+  body[data-page-id="clock-fullscreen-clock"] header.container{padding-block:12px}
+  body[data-page-id="clock-fullscreen-clock"] header.container h1{font-size:1.55rem; margin-block:12px}
+  .fsc-bar--bottom .fsc-seg,.fsc-bar--bottom .fsc-btn--seconds{flex:1 1 auto}
+  .fsc-bar .fsc-skins{flex:1 1 100%; flex-wrap:wrap; margin:0; gap:2px 4px}
+  .fsc-bar .fsc-skins-name{flex:1 1 100%; margin:0}
+  .fsc-btn{padding-inline:12px}
+  .fsc[data-expanded="page"] .fsc-bar--top{padding-inline-end:12px}
+  .fsc[data-expanded="page"] .fsc-bar--top .fsc-btn--more{margin-inline-end:130px; flex:0 1 auto}
+}
+@media (max-height:520px) and (orientation:landscape){
+  .fsc-bar{padding-block:6px; gap:6px 10px}
+  .fsc-btn{min-height:44px}
+  .fsc-stage{height:clamp(190px,58vh,300px); height:clamp(190px,58svh,300px)}
+  .fsc:not([data-expanded="none"]) .fsc-bar{padding-block:6px}
+  .fsc-bar--bottom .fsc-skins-name{display:none}
+}
+@media (max-width:640px){.fsc[data-skin="sky"]::before{opacity:calc(var(--sky-stars,0)*.55)}}
+@media (prefers-reduced-motion:reduce){.fsc-bar,.fsc-toast{transition:none!important}}
+@media (forced-colors:active){
+  .fsc-seg input:checked + span,[aria-pressed="true"].fsc-btn,.fsc-skins input:checked + span{border-color:Highlight; outline:2px solid Highlight}
+  .fsc-dial line{stroke:CanvasText}
+  .fsc-skins label span{forced-color-adjust:none}
+}
+
+</style>
+<style>
+/* minimal page chrome around the clock (only visible if the user exits page mode) */
+*{box-sizing:border-box}
+html,body{margin:0;padding:0}
+body{font-family:ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;background:#f7f8fb;color:#10151f}
+main.container{margin:0 auto}
+.card{border:1px solid #c9d0dc;border-radius:12px;margin:16px}
+.fsc[data-expanded="page"]{margin:0;border:0;border-radius:0}
+</style>
+</head>
+<body data-locale="ru-ru" data-page-id="clock-fullscreen-clock" data-page-category="time" data-page-kind="app">
+<main class="container" id="main" tabindex="-1">
+<section aria-label="Часы на весь экран" class="card fsc" data-expanded="none" data-i18n-aria="app.title" data-layout="row" data-skin="standard" data-view="both" id="fullscreenClockApp">
+<div class="fsc-bar fsc-bar--top" id="fullscreenClockTopbar">
+<button class="fsc-btn fsc-btn--go" id="fullscreenClockBtnFullscreen" type="button"><svg aria-hidden="true" viewbox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"></path></svg><span data-i18n="controls.fullscreen" id="fullscreenClockBtnFullscreenText">На весь экран</span></button>
+<button aria-haspopup="dialog" class="fsc-btn fsc-btn--more" id="fullscreenClockBtnMore" type="button"><svg aria-hidden="true" viewbox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"></path><circle cx="16" cy="7" r="2"></circle><circle cx="8" cy="17" r="2"></circle></svg><span data-i18n="panel.title">Настройки</span></button>
+<fieldset aria-label="Вид" class="fsc-seg fsc-push" data-i18n-aria="view.label" role="radiogroup"><legend class="fsc-sr" data-i18n="view.label">Вид</legend><label><input name="fsc-view" type="radio" value="both"/><span class="fsc-tick" data-i18n="view.both">Оба</span></label><label><input name="fsc-view" type="radio" value="digital"/><span class="fsc-tick" data-i18n="view.digital">Цифровые</span></label><label><input name="fsc-view" type="radio" value="analog"/><span class="fsc-tick" data-i18n="view.analog">Стрелочные</span></label></fieldset>
+</div>
+<div class="fsc-stage" id="fullscreenClockStage" tabindex="-1">
+<div aria-label="Текущее время" class="fsc-sr" data-i18n-aria="a11y.now" id="fullscreenClockSpoken" role="img"></div>
+<div aria-hidden="true" class="fsc-face">
+<div class="fsc-words">
+<div class="fsc-time" id="fullscreenClockDigital"><span class="fsc-period" id="fullscreenClockPeriodBefore"></span><span class="fsc-digits" id="fullscreenClockDigits"></span><span class="fsc-period" id="fullscreenClockPeriodAfter"></span></div>
+<div class="fsc-meta" id="fullscreenClockMeta"><span id="fullscreenClockDateLine"></span><span class="fsc-dot">•</span><span id="fullscreenClockTzLine"></span></div>
+</div>
+<svg class="fsc-dial" id="fullscreenClockDial" viewbox="0 0 200 200">
+<circle class="face" cx="100" cy="100" r="98"></circle>
+<g id="fullscreenClockMarks"></g><g id="fullscreenClockNumerals"></g>
+<line class="hand hour" id="fullscreenClockHandHour" x1="100" x2="100" y1="100" y2="54"></line>
+<line class="hand min" id="fullscreenClockHandMin" x1="100" x2="100" y1="100" y2="25"></line>
+<line class="hand sec" id="fullscreenClockHandSec" x1="100" x2="100" y1="116" y2="17"></line>
+<circle class="pin" cx="100" cy="100" r="4.6"></circle>
+</svg>
+</div>
+<div aria-hidden="true" class="fsc-rulers"><span class="fsc-ruler" id="fullscreenClockRuler"></span><span class="fsc-ruler fsc-ruler--meta" id="fullscreenClockRulerMeta"></span></div>
+</div>
+<button class="fsc-btn fsc-close" id="fullscreenClockBtnClose" type="button"><svg aria-hidden="true" viewbox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"></path></svg><span data-i18n="controls.close">Закрыть</span></button>
+<div class="fsc-bar fsc-bar--bottom" id="fullscreenClockBottombar">
+<button aria-pressed="true" class="fsc-btn fsc-btn--seconds" id="fullscreenClockBtnSeconds" type="button"><span class="fsc-tick" data-i18n="controls.showSeconds">Показывать секунды</span></button>
+<fieldset aria-label="Формат времени" class="fsc-seg" data-i18n-aria="mode.label" role="radiogroup"><legend class="fsc-sr" data-i18n="mode.label">Формат времени</legend><label><input name="fsc-mode" type="radio" value="24"/><span class="fsc-tick" data-i18n="controls.mode24">24‑часовой</span></label><label><input name="fsc-mode" type="radio" value="12"/><span class="fsc-tick" data-i18n="controls.mode12">12‑часовой</span></label></fieldset>
+<button aria-label="Светлый или тёмный (Стандартный)" class="fsc-btn" data-i18n-aria="skin.brightness" id="fullscreenClockBtnTheme" type="button"><svg aria-hidden="true" viewbox="0 0 24 24"><circle cx="12" cy="12" r="8.5"></circle><path d="M12 3.5a8.5 8.5 0 0 1 0 17z" fill="currentColor" stroke="none"></path></svg></button>
+<fieldset aria-label="Стиль" class="fsc-skins fsc-push" data-i18n-aria="skin.label" id="fullscreenClockSkins" role="radiogroup"><legend class="fsc-sr" data-i18n="skin.label">Стиль</legend><span aria-hidden="true" class="fsc-skins-name"><span><span data-i18n="skin.label">Стиль</span>: <b id="fullscreenClockSkinName">Стандартный</b></span><i><span data-i18n="skin.label">Стиль</span>: <b data-i18n="skin.standard">Стандартный</b></i><i><span data-i18n="skin.label">Стиль</span>: <b data-i18n="skin.classroom">Класс</b></i><i><span data-i18n="skin.label">Стиль</span>: <b data-i18n="skin.black">Чёрный</b></i><i><span data-i18n="skin.label">Стиль</span>: <b data-i18n="skin.paper">Бумага</b></i><i><span data-i18n="skin.label">Стиль</span>: <b data-i18n="skin.sky">Небо</b></i></span><label title="Стандартный"><input aria-label="Стандартный" data-i18n-aria="skin.standard" name="fsc-skin" type="radio" value="standard"/><span class="fsc-sw-standard"></span></label><label title="Класс"><input aria-label="Класс" data-i18n-aria="skin.classroom" name="fsc-skin" type="radio" value="classroom"/><span class="fsc-sw-classroom"></span></label><label title="Чёрный"><input aria-label="Чёрный" data-i18n-aria="skin.black" name="fsc-skin" type="radio" value="black"/><span class="fsc-sw-black"></span></label><label title="Бумага"><input aria-label="Бумага" data-i18n-aria="skin.paper" name="fsc-skin" type="radio" value="paper"/><span class="fsc-sw-paper"></span></label><label title="Небо"><input aria-label="Небо" data-i18n-aria="skin.sky" name="fsc-skin" type="radio" value="sky"/><span class="fsc-sw-sky"></span></label></fieldset>
+</div>
+<div class="fsc-toast" id="fullscreenClockToast" role="status"></div>
+<dialog aria-labelledby="fullscreenClockSettingsTitle" class="fsc-dialog" id="fullscreenClockSettingsDialog">
+<form method="dialog">
+<div class="fsc-dialog-head"><h2 data-i18n="panel.title" id="fullscreenClockSettingsTitle">Настройки</h2><span class="fsc-status" id="fullscreenClockSettingsStatus" role="status"></span><button aria-label="Закрыть" class="fsc-btn" data-i18n-aria="controls.close" type="submit" value="close"><svg aria-hidden="true" viewbox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"></path></svg></button></div>
+<div class="fsc-dialog-body">
+<div class="fsc-folded" id="fullscreenClockFolded"></div>
+<div class="fsc-row fsc-row--wrap"><span data-i18n="controls.timezone">Часовой пояс</span><fieldset aria-label="Часовой пояс" class="fsc-seg" data-i18n-aria="controls.timezone" role="radiogroup"><legend class="fsc-sr" data-i18n="controls.timezone">Часовой пояс</legend><label><input name="fsc-tz" type="radio" value="local"/><span class="fsc-tick" data-i18n="controls.local">Местное время</span></label><label><input name="fsc-tz" type="radio" value="utc"/><span class="fsc-tick">UTC</span></label></fieldset></div>
+<label class="fsc-row"><span data-i18n="controls.date">Дата</span><input id="fullscreenClockChkDate" type="checkbox"/></label>
+<label class="fsc-row"><span data-i18n="controls.weekday">День недели</span><input id="fullscreenClockChkWeekday" type="checkbox"/></label>
+<div class="fsc-row fsc-row--wrap"><span><span data-i18n="skin.brightness">Светлый или тёмный (Стандартный)</span><span class="fsc-note" id="fullscreenClockThemeNotice"></span></span><fieldset aria-label="Светлый или тёмный (Стандартный)" class="fsc-seg" data-i18n-aria="skin.brightness" role="radiogroup"><legend class="fsc-sr" data-i18n="skin.brightness">Светлый или тёмный (Стандартный)</legend><label><input name="fsc-theme" type="radio" value="auto"/><span class="fsc-tick" data-i18n="controls.themeAuto">Авто</span></label><label><input name="fsc-theme" type="radio" value="light"/><span class="fsc-tick" data-i18n="controls.themeLight">Светлая</span></label><label><input name="fsc-theme" type="radio" value="dark"/><span class="fsc-tick" data-i18n="controls.themeDark">Тёмная</span></label></fieldset></div>
+<label class="fsc-row"><span data-i18n="controls.smooth">Плавная секундная стрелка</span><input id="fullscreenClockChkSmooth" type="checkbox"/></label>
+<label class="fsc-row"><span data-i18n="controls.wakelock">Не выключать экран<span class="fsc-note" id="fullscreenClockWakeNotice"></span></span><input id="fullscreenClockChkWake" type="checkbox"/></label>
+<label class="fsc-row"><span data-i18n="controls.chime">Сигнал</span><select class="fsc-select" id="fullscreenClockSelChime"><option data-i18n="controls.chimeOff" value="off">Выкл</option><option data-i18n="controls.chimeMin" value="min">Каждую минуту</option><option data-i18n="controls.chimeHour" value="hour">Каждый час</option></select></label>
+<div class="fsc-row fsc-row--wrap" hidden="" id="fullscreenClockSoundRow"><span data-i18n="notice.chimePending">Звуковой сигнал пока недоступен</span><button class="fsc-btn" data-i18n="controls.enableSound" id="fullscreenClockBtnSound" type="button">Включить сигнал</button></div>
+<label class="fsc-row"><span data-i18n="controls.shortcuts">Управление одной клавишей</span><input id="fullscreenClockChkShortcuts" type="checkbox"/></label>
+<div class="fsc-actions">
+<button class="fsc-btn" data-i18n="controls.copyLink" id="fullscreenClockBtnCopyLink" type="button">Копировать ссылку с настройками</button>
+<button class="fsc-btn" data-i18n="controls.shortcutsList" id="fullscreenClockBtnHelp" type="button">Список горячих клавиш</button>
+<button class="fsc-btn" data-i18n="controls.reset" id="fullscreenClockBtnReset" type="button">Сбросить настройки</button>
+</div>
+</div>
+</form>
+</dialog>
+<dialog aria-labelledby="fullscreenClockHelpTitle" class="fsc-dialog" id="fullscreenClockHelpDialog">
+<form method="dialog">
+<div class="fsc-dialog-head"><h2 data-i18n="help.title" id="fullscreenClockHelpTitle">Горячие клавиши</h2><button aria-label="Закрыть" class="fsc-btn" data-i18n-aria="controls.close" type="submit" value="close"><svg aria-hidden="true" viewbox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"></path></svg></button></div>
+<div class="fsc-dialog-body"><ul class="fsc-keys"><li data-i18n="help.f">F: включить/выключить полный экран</li><li data-i18n="help.toggleSeconds">S: показать или скрыть секунды</li><li data-i18n="help.m">M: переключить 12/24</li><li data-i18n="help.u">U: переключить UTC/местное</li><li data-i18n="help.brightness">T: светлый или тёмный (Стандартный)</li><li data-i18n="help.c">C: включить/выключить сигнал</li><li data-i18n="help.w">W: включить/выключить запрет сна</li><li data-i18n="help.q">?: показать эту справку</li></ul></div>
+</form>
+</dialog>
+<script data-clock-strings="" type="application/json">{"app.title":"Часы на весь экран","controls.fullscreen":"На весь экран","controls.exitFullscreen":"Выйти из полноэкранного режима","controls.mode24":"24‑часовой","controls.mode12":"12‑часовой","controls.date":"Дата","controls.weekday":"День недели","controls.timezone":"Часовой пояс","controls.local":"Местное время","controls.utc":"UTC","controls.theme":"Тема","controls.themeAuto":"Авто","controls.themeDark":"Тёмная","controls.themeLight":"Светлая","controls.smooth":"Плавная секундная стрелка","controls.chime":"Сигнал","controls.chimeOff":"Выкл","controls.chimeMin":"Каждую минуту","controls.chimeHour":"Каждый час","controls.wakelock":"Не выключать экран","controls.copyLink":"Копировать ссылку с настройками","controls.copied":"Скопировано","controls.reset":"Сбросить настройки","controls.resetDone":"Настройки сброшены","panel.title":"Настройки","a11y.controls":"Управление","a11y.analog":"Аналоговые часы","a11y.digital":"Цифровые часы","help.title":"Горячие клавиши","help.close":"Закрыть","help.f":"F: включить/выключить полный экран","help.m":"M: переключить 12/24","help.u":"U: переключить UTC/местное","help.t":"T: сменить тему","help.c":"C: включить/выключить сигнал","help.w":"W: включить/выключить запрет сна","help.q":"?: показать эту справку","controls.fillScreen":"Заполнить экран","controls.close":"Закрыть","view.label":"Вид","view.both":"Оба","view.digital":"Цифровые","view.analog":"Стрелочные","controls.showSeconds":"Показывать секунды","mode.label":"Формат времени","controls.shortcuts":"Управление одной клавишей","controls.shortcutsList":"Список горячих клавиш","controls.copyFailed":"Не удалось скопировать","state.on":"Вкл.","state.off":"Выкл.","a11y.now":"Текущее время","notice.fillScreen":"Панели браузера останутся видны","notice.wake":"Работает, только когда часы занимают весь экран","notice.wakeUnavailable":"Экран устройства всё равно может погаснуть","notice.chimePending":"Звуковой сигнал пока недоступен","controls.enableSound":"Включить сигнал","help.toggleSeconds":"S: показать или скрыть секунды","skin.label":"Стиль","skin.standard":"Стандартный","skin.classroom":"Класс","skin.black":"Чёрный","skin.paper":"Бумага","skin.sky":"Небо","skin.brightness":"Светлый или тёмный (Стандартный)","help.brightness":"T: светлый или тёмный (Стандартный)","notice.themeFixed":"Светлый и тёмный вид меняется в стиле «Стандартный»","notice.themeLater":"Подействует, когда вы вернётесь к стилю «Стандартный»"}</script>
+</section>
+</main>
+<script>
+(() => {
+  'use strict';
+
+  const root = window.ClockCore || (window.ClockCore = {});
+
+  class TimeEngine {
+    constructor({ preferWorker = true, workerUrl = null } = {}) {
+      this.preferWorker = !!preferWorker;
+      this.workerUrl = workerUrl;
+      this.stepMs = 1000;
+      this.onTick = null;
+
+      this._running = false;
+      this._timeoutId = null;
+      this._nextAt = 0;
+
+      this._worker = null;
+      this._lastWorkerTickAt = 0;
+      this._workerWatchdogId = null;
+    }
+
+    start({ stepMs = 1000, onTick, preferWorker = this.preferWorker } = {}) {
+      this.stop();
+      this.stepMs = Math.max(16, Number(stepMs) || 1000);
+      this.onTick = typeof onTick === 'function' ? onTick : null;
+      this._running = true;
+
+      if (preferWorker && this.workerUrl) {
+        const ok = this._startWorker();
+        if (ok) return;
+      }
+      this._startMain();
+    }
+
+    stop() {
+      this._running = false;
+
+      if (this._timeoutId) {
+        clearTimeout(this._timeoutId);
+        this._timeoutId = null;
+      }
+      if (this._workerWatchdogId) {
+        clearInterval(this._workerWatchdogId);
+        this._workerWatchdogId = null;
+      }
+      if (this._worker) {
+        try { this._worker.terminate(); } catch {}
+        this._worker = null;
+      }
+      this._nextAt = 0;
+    }
+
+    setStepMs(stepMs) {
+      this.stepMs = Math.max(16, Number(stepMs) || this.stepMs);
+      if (!this._running) return;
+
+      if (this._worker) {
+        try { this._worker.postMessage({ type: 'setStep', stepMs: this.stepMs }); } catch {}
+        return;
+      }
+
+      this._nextAt = 0;
+      if (this._timeoutId) clearTimeout(this._timeoutId);
+      this._scheduleMain();
+    }
+
+    poke(reason = 'poke') {
+      if (!this._running) return;
+      const nowMs = Date.now();
+      this._emitTick({ nowMs, source: 'poke', driftMs: 0, reason });
+    }
+
+    _emitTick({ nowMs, source, driftMs = 0, reason = '' }) {
+      if (typeof this.onTick !== 'function') return;
+      try { this.onTick({ nowMs, source, driftMs, reason }); } catch {}
+    }
+
+    _startMain() {
+      this._nextAt = 0;
+      this._scheduleMain();
+      this.poke('start-main');
+    }
+
+    _scheduleMain() {
+      if (!this._running) return;
+
+      const now = Date.now();
+      if (!this._nextAt) {
+        this._nextAt = Math.floor(now / this.stepMs) * this.stepMs + this.stepMs;
+      }
+      const delay = Math.max(0, this._nextAt - now);
+
+      this._timeoutId = setTimeout(() => {
+        if (!this._running) return;
+        const now2 = Date.now();
+        const driftMs = now2 - this._nextAt;
+        this._emitTick({ nowMs: now2, source: 'main', driftMs, reason: 'tick' });
+
+        this._nextAt += this.stepMs;
+        while (this._nextAt <= now2) this._nextAt += this.stepMs;
+
+        this._scheduleMain();
+      }, delay);
+    }
+
+    _startWorker() {
+      try {
+        this._worker = new Worker(this.workerUrl);
+      } catch {
+        this._worker = null;
+        return false;
+      }
+
+      this._worker.onmessage = (ev) => {
+        const msg = ev && ev.data;
+        if (!msg || msg.type !== 'tick') return;
+        this._lastWorkerTickAt = Date.now();
+
+        const nowMs = Number(msg.nowMs) || Date.now();
+        const expectedMs = Number(msg.expectedMs) || nowMs;
+        const driftMs = nowMs - expectedMs;
+
+        this._emitTick({ nowMs, source: 'worker', driftMs, reason: 'tick' });
+      };
+
+      try {
+        this._worker.postMessage({ type: 'init', stepMs: this.stepMs });
+      } catch {}
+
+      this.poke('start-worker');
+
+      this._lastWorkerTickAt = Date.now();
+      this._workerWatchdogId = setInterval(() => {
+        if (!this._running || !this._worker) return;
+        const silenceMs = Date.now() - this._lastWorkerTickAt;
+        if (silenceMs > Math.max(5000, this.stepMs * 4)) {
+          try { this._worker.terminate(); } catch {}
+          this._worker = null;
+          clearInterval(this._workerWatchdogId);
+          this._workerWatchdogId = null;
+          this._startMain();
+        }
+      }, 1000);
+
+      return true;
+    }
+  }
+
+  root.TimeEngine = TimeEngine;
+})();
+
+</script>
+<script>
+(() => {
+  'use strict';
+
+  const STORAGE_KEY = 'clock.fullscreenClock.settings.v1';
+  const HIDE_AFTER_MS = 3000;
+  const HOUR_MARKS = 12;
+
+  const DEFAULTS = {
+    mode: '24',
+    seconds: true,
+    date: true,
+    weekday: true,
+    tz: 'local',
+    theme: 'auto',
+    smooth: true,
+    chime: 'off',
+    wakelock: true,
+    view: 'both',
+    skin: 'standard',
+    shortcuts: true
+  };
+  const ENUMS = {
+    mode: ['24', '12'],
+    tz: ['local', 'utc'],
+    theme: ['auto', 'dark', 'light'],
+    chime: ['off', 'min', 'hour'],
+    view: ['both', 'digital', 'analog'],
+    skin: ['standard', 'classroom', 'black', 'paper', 'sky']
+  };
+  // The nine keys the current page writes when the settings link is copied.
+  const LEGACY_LINK_KEYS = ['mode', 'seconds', 'date', 'weekday', 'tz', 'theme', 'smooth', 'chime', 'wakelock'];
+  const LINK_KEYS = [...LEGACY_LINK_KEYS, 'view', 'skin'];
+
+  const $ = (id) => document.getElementById(id);
+  const el = {
+    app: $('fullscreenClockApp'),
+    topbar: $('fullscreenClockTopbar'),
+    bottombar: $('fullscreenClockBottombar'),
+    stage: $('fullscreenClockStage'),
+    digital: $('fullscreenClockDigital'),
+    periodBefore: $('fullscreenClockPeriodBefore'),
+    digits: $('fullscreenClockDigits'),
+    periodAfter: $('fullscreenClockPeriodAfter'),
+    meta: $('fullscreenClockMeta'),
+    dateLine: $('fullscreenClockDateLine'),
+    tzLine: $('fullscreenClockTzLine'),
+    spoken: $('fullscreenClockSpoken'),
+    dial: $('fullscreenClockDial'),
+    marks: $('fullscreenClockMarks'),
+    numerals: $('fullscreenClockNumerals'),
+    handHour: $('fullscreenClockHandHour'),
+    handMin: $('fullscreenClockHandMin'),
+    handSec: $('fullscreenClockHandSec'),
+    ruler: $('fullscreenClockRuler'),
+    rulerMeta: $('fullscreenClockRulerMeta'),
+    btnFullscreen: $('fullscreenClockBtnFullscreen'),
+    btnFullscreenText: $('fullscreenClockBtnFullscreenText'),
+    btnClose: $('fullscreenClockBtnClose'),
+    btnSeconds: $('fullscreenClockBtnSeconds'),
+    btnTheme: $('fullscreenClockBtnTheme'),
+    skins: $('fullscreenClockSkins'),
+    skinName: $('fullscreenClockSkinName'),
+    themeNotice: $('fullscreenClockThemeNotice'),
+    btnMore: $('fullscreenClockBtnMore'),
+    dialogSettings: $('fullscreenClockSettingsDialog'),
+    folded: $('fullscreenClockFolded'),
+    segView: $('fullscreenClockTopbar').querySelector('.fsc-seg'),
+    settingsStatus: $('fullscreenClockSettingsStatus'),
+    soundRow: $('fullscreenClockSoundRow'),
+    btnSound: $('fullscreenClockBtnSound'),
+    chkDate: $('fullscreenClockChkDate'),
+    chkWeekday: $('fullscreenClockChkWeekday'),
+    chkSmooth: $('fullscreenClockChkSmooth'),
+    selChime: $('fullscreenClockSelChime'),
+    chkWake: $('fullscreenClockChkWake'),
+    wakeNotice: $('fullscreenClockWakeNotice'),
+    chkShortcuts: $('fullscreenClockChkShortcuts'),
+    btnCopyLink: $('fullscreenClockBtnCopyLink'),
+    btnReset: $('fullscreenClockBtnReset'),
+    btnHelp: $('fullscreenClockBtnHelp'),
+    dialogHelp: $('fullscreenClockHelpDialog'),
+    toast: $('fullscreenClockToast')
+  };
+  if (!el.app || !el.stage || !el.digits) return;
+  const barItems = [...el.bottombar.children];
+
+  const dict = JSON.parse(el.app.querySelector('[data-clock-strings]').textContent);
+  const version = ''; // patched for standalone file: inline script has no src
+  const locale = (document.body.dataset.locale || document.documentElement.lang).toLowerCase().replace(/^fi-fi$/, 'fi');
+  const t = (key) => dict[key];
+
+  async function refreshDictionary() {
+    return; // patched standalone: embedded ru dictionary in markup is complete; avoids cross-origin fetch from file://
+    if (!/^[a-z]{2,3}(?:-[a-z]{2,3})?$/.test(locale)) return;
+    try {
+      const response = await fetch('https://calcbe.com/i18n/clock-fullscreen-clock-' + locale + '.json?v=' + encodeURIComponent(version), { cache: 'no-cache' });
+      if (!response.ok) return;
+      const data = await response.json();
+      const keys = Object.keys(dict);
+      if (!keys.every(key => typeof data?.[key] === 'string' && data[key].trim())) return;
+      for (const key of keys) dict[key] = data[key];
+    } catch {
+      return; // Keep the local text shipped with this page.
+    }
+    el.app.querySelectorAll('[data-i18n]').forEach(node => {
+      // The wake-lock label also contains its live availability notice.
+      if (node.firstChild?.nodeType === Node.TEXT_NODE) node.firstChild.nodeValue = t(node.dataset.i18n);
+      else node.prepend(document.createTextNode(t(node.dataset.i18n)));
+    });
+    el.app.querySelectorAll('[data-i18n-aria]').forEach(node => {
+      node.setAttribute('aria-label', t(node.dataset.i18nAria));
+    });
+    syncControls();
+    render(true);
+    fitCache.key = '';
+    fit();
+  }
+
+  const darkQuery = window.matchMedia('(prefers-color-scheme: dark)');
+  const motionQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
+
+  const state = {
+    settings: { ...DEFAULTS }, // what is on the screen (defaults + own settings + link)
+    saved: {},                 // only what this person chose on this device
+    expanded: 'none',          // none | api (browser fullscreen) | page (fills the screen inside the page)
+    keyboardNav: false,
+    idleTimer: 0,
+    lastMouse: null,
+    returnScroll: 0,
+    inerted: [],
+    engine: null,
+    smoothRaf: 0,
+    lastMinute: -1,
+    lastSkyMinute: -1,
+    lastChimeMinute: -1,
+    lastOffset: null,
+    lastLines: '',
+    audio: null,
+    wakeHandle: null,
+    wakeTicket: 0,
+    wakeFailed: false
+  };
+
+  /* ---------- settings: own device, link, storage ---------- */
+
+  function parseBool(value) {
+    if (value === true || value === '1' || value === 'true') return true;
+    if (value === false || value === '0' || value === 'false') return false;
+    return undefined;
+  }
+
+  // Returns only the keys that are present and valid; nothing is filled in here.
+  function validPart(input) {
+    const out = {};
+    if (!input || typeof input !== 'object') return out;
+    Object.keys(DEFAULTS).forEach((key) => {
+      if (!Object.prototype.hasOwnProperty.call(input, key)) return;
+      if (ENUMS[key]) {
+        const value = String(input[key]);
+        if (ENUMS[key].includes(value)) out[key] = value;
+      } else {
+        const value = parseBool(input[key]);
+        if (value !== undefined) out[key] = value;
+      }
+    });
+    return out;
+  }
+
+  function loadSaved() {
+    try {
+      const parsed = JSON.parse(localStorage.getItem(STORAGE_KEY) || 'null');
+      if (!parsed || parsed.version !== 1) return {};
+      return validPart(parsed.settings);
+    } catch {
+      return {};
+    }
+  }
+
+  function loadLink(search) {
+    const params = new URLSearchParams(search);
+    const raw = {};
+    LINK_KEYS.forEach((key) => {
+      const values = params.getAll(key);
+      if (values.length === 1) raw[key] = values[0];
+    });
+    const part = validPart(raw);
+    // A link copied from an older page always carried all nine keys and knew no view or skin:
+    // it must keep showing "both, standard" whatever the reader uses on their own device.
+    // A look this version does not know is shown as standard, too.
+    const isFullLink = LEGACY_LINK_KEYS.every((key) => key in part);
+    if (isFullLink) {
+      if (!params.has('view')) part.view = 'both';
+      if (!('skin' in part)) part.skin = 'standard';
+    }
+    return part;
+  }
+
+  function persist() {
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify({ version: 1, settings: state.saved }));
+    } catch {
+      // storage refused: the clock keeps working with the settings on the screen
+    }
+  }
+
+  // Every change made by the person goes through here: only the keys they touched are stored,
+  // so opening someone else's link and turning the seconds on does not store that link's look.
+  function change(patch) {
+    Object.assign(state.settings, patch);
+    Object.assign(state.saved, patch);
+    persist();
+    apply(Object.keys(patch));
+  }
+
+  function reset() {
+    state.settings = { ...DEFAULTS };
+    state.saved = {};
+    persist();
+    apply(Object.keys(DEFAULTS));
+    say(t('controls.resetDone'));
+  }
+
+  function linkForSettings() {
+    const url = new URL(window.location.href);
+    const params = new URLSearchParams();
+    LINK_KEYS.forEach((key) => {
+      const value = state.settings[key];
+      params.set(key, typeof value === 'boolean' ? (value ? '1' : '0') : value);
+    });
+    url.search = params.toString();
+    url.hash = '';
+    return url.toString();
+  }
+
+  /* ---------- look ---------- */
+
+  function resolvedTheme() {
+    if (state.settings.theme !== 'auto') return state.settings.theme;
+    const site = document.documentElement.dataset.theme;
+    if (site === 'light' || site === 'dark') return site;
+    return darkQuery.matches ? 'dark' : 'light';
+  }
+
+  // An older page without the chooser gets this script, too, while a release is under way: it stays standard.
+  const hasSkins = Boolean(el.skinName);
+  const currentSkin = () => (hasSkins ? state.settings.skin : 'standard');
+
+  function surfaceFor(skin) {
+    if (skin === 'classroom' || skin === 'paper') return 'light';
+    if (skin === 'black' || skin === 'sky') return 'dark';
+    return resolvedTheme(); // only the standard look has light and dark
+  }
+
+  function applyLook() {
+    const { view } = state.settings;
+    const skin = currentSkin();
+    el.app.dataset.skin = skin;
+    el.app.dataset.surface = surfaceFor(skin);
+    el.app.dataset.view = view;
+    // Classroom has large numerals all round: its thick hands end before them (100 is the centre).
+    el.handHour.setAttribute('y2', skin === 'classroom' ? 64 : 54);
+    el.handMin.setAttribute('y2', skin === 'classroom' ? 46 : 25);
+    if (skin === 'sky') paintSky(true);
+    paintFrame();
+  }
+
+  // Inside the page on an iPhone, Safari colours its own bars after the page behind the clock.
+  function paintFrame() {
+    document.documentElement.classList.toggle('fsc-steady', true);
+    const colour = state.expanded === 'page' ? getComputedStyle(el.app).getPropertyValue('--bg').trim() : '';
+    document.documentElement.style.backgroundColor = colour;
+    document.body.style.backgroundColor = colour;
+    if (colour && state.barColour && colour !== state.barColour) resetBrowserBars(); // the look changed while it fills the screen
+    state.barColour = colour;
+    window.clearTimeout(paintFrame.timer);
+    paintFrame.timer = window.setTimeout(() => document.documentElement.classList.remove('fsc-steady'), 400);
+  }
+
+  // Safari keeps the old colour on its own bars when the clock is closed or its look changes. It takes a new colour
+  // when something fixed lies at the edges, so lay two thin strips in the right colour there briefly.
+  // (Compared on iOS 27.2: setting the colour again, or scrolling, does not do it.)
+  function resetBrowserBars() {
+    const colour = getComputedStyle(document.body).backgroundColor;
+    const low = state.expanded === 'page' && currentSkin() === 'sky' && el.app.style.getPropertyValue('--sky-bottom');
+    ['top', 'bottom'].forEach((side) => {
+      const strip = document.createElement('div');
+      strip.setAttribute('aria-hidden', 'true');
+      strip.style.cssText = `position:fixed;left:0;right:0;${side}:0;height:12px;z-index:891;pointer-events:none;background:${side === 'bottom' && low ? low : colour}`;
+      document.body.append(strip);
+      window.setTimeout(() => strip.remove(), 600);
+    });
+  }
+
+  // A scattered sky that is the same every night (fixed seed), drawn with gradients only.
+  // No star behind the dial or the figures, where it could pass for a colon, a point or a mark.
+  function scatterStars() {
+    const app = el.app.getBoundingClientRect();
+    const taken = [el.digital, el.meta, el.dial].map((n) => n.getBoundingClientRect()).filter((r) => r.width);
+    let seed = 20261217;
+    const next = () => { seed = (seed * 48271) % 2147483647; return seed / 2147483647; };
+    const stars = [];
+    for (let i = 0; i < 90; i += 1) {
+      const size = 0.6 + next() * next() * 1.5;
+      const light = (0.35 + next() * 0.6).toFixed(2);
+      const down = (next() ** 1.4) * 88;
+      const across = next() * 100;
+      const x = app.left + (app.width * across) / 100;
+      const y = app.top + (app.height * down) / 100;
+      if (taken.some((r) => x > r.left - 10 && x < r.right + 10 && y > r.top - 10 && y < r.bottom + 10)) continue;
+      stars.push(`radial-gradient(circle at ${across.toFixed(1)}% ${down.toFixed(1)}%,rgba(255,250,235,${light}) 0 ${size.toFixed(1)}px,transparent ${(size + 0.8).toFixed(1)}px)`);
+    }
+    el.app.style.setProperty('--sky-scatter', stars.join(',') || 'none');
+  }
+
+  // Sky colours by clock time (a picture of the hour, not the real sunrise of the place).
+  // Every stop is dark enough for white figures, so the figures stay readable all day.
+  const SKY = [
+    [0, [8, 14, 40], [24, 36, 82], 1],
+    [270, [10, 18, 52], [40, 48, 104], 1],
+    [345, [32, 46, 98], [140, 68, 92], 0.35],
+    [390, [36, 72, 130], [166, 78, 62], 0],
+    [480, [14, 84, 148], [40, 112, 160], 0],
+    [720, [10, 88, 158], [34, 116, 170], 0],
+    [960, [18, 80, 146], [44, 108, 156], 0],
+    [1050, [58, 58, 120], [172, 76, 48], 0],
+    [1110, [48, 36, 98], [148, 54, 72], 0.2],
+    [1185, [18, 24, 66], [62, 46, 104], 0.8],
+    [1290, [8, 14, 40], [24, 36, 82], 1],
+    [1440, [8, 14, 40], [24, 36, 82], 1]
+  ];
+
+  function skyAt(minute) {
+    let i = 0;
+    while (i < SKY.length - 2 && minute >= SKY[i + 1][0]) i += 1;
+    const [m0, a0, b0, s0] = SKY[i];
+    const [m1, a1, b1, s1] = SKY[i + 1];
+    const k = (minute - m0) / (m1 - m0);
+    const mix = (x, y) => Math.round(x + (y - x) * k);
+    return {
+      top: a0.map((v, n) => mix(v, a1[n])),
+      bottom: b0.map((v, n) => mix(v, b1[n])),
+      stars: s0 + (s1 - s0) * k
+    };
+  }
+
+  function paintSky(force, now = getNow()) {
+    const minute = now.hour * 60 + now.minute;
+    if (!force && minute === state.lastSkyMinute) return;
+    state.lastSkyMinute = minute;
+    const sky = skyAt(minute);
+    el.app.style.setProperty('--sky-top', `rgb(${sky.top.join(',')})`);
+    el.app.style.setProperty('--sky-bottom', `rgb(${sky.bottom.join(',')})`);
+    el.app.style.setProperty('--sky-stars', sky.stars.toFixed(2));
+    // The sky moves a little every minute. Safari's bars follow only when the difference can be seen.
+    const shown = (state.barColour || '').match(/\d+/g);
+    if (!force && state.expanded === 'page' && shown && sky.top.some((v, n) => Math.abs(v - shown[n]) >= 24)) paintFrame();
+  }
+
+  /* ---------- time ---------- */
+
+  function getNow(nowMs) {
+    const d = new Date(Number.isFinite(nowMs) ? nowMs : Date.now());
+    const utc = state.settings.tz === 'utc';
+    const now = {
+      date: d,
+      year: utc ? d.getUTCFullYear() : d.getFullYear(),
+      month: utc ? d.getUTCMonth() : d.getMonth(),
+      day: utc ? d.getUTCDate() : d.getDate(),
+      hour: utc ? d.getUTCHours() : d.getHours(),
+      minute: utc ? d.getUTCMinutes() : d.getMinutes(),
+      second: d.getSeconds(),
+      ms: d.getMilliseconds(),
+      offsetMin: utc ? 0 : -d.getTimezoneOffset()
+    };
+    // The same figures as a date in UTC. Every text is written from this one, so the figures, AM/PM,
+    // the date and the spoken text cannot come from two time zones when the device changes its own.
+    now.wall = new Date(Date.UTC(now.year, now.month, now.day, now.hour, now.minute, now.second));
+    return now;
+  }
+
+  const formatters = new Map();
+  function formatter(options) {
+    const full = { ...options, timeZone: 'UTC' }; // always given now.wall, never the moment itself
+    const key = JSON.stringify(full);
+    if (!formatters.has(key)) {
+      let made;
+      try {
+        made = new Intl.DateTimeFormat(locale, full);
+      } catch {
+        made = new Intl.DateTimeFormat('en', full);
+      }
+      formatters.set(key, made);
+    }
+    return formatters.get(key);
+  }
+
+  const WESTERN = { calendar: 'gregory', numberingSystem: 'latn' };
+  const pad2 = (n) => String(n).padStart(2, '0');
+
+  function dayPeriod(wall) {
+    const parts = formatter({ hour: 'numeric', hour12: true }).formatToParts(wall);
+    const at = parts.findIndex((p) => p.type === 'dayPeriod');
+    if (at < 0) return null;
+    const hourAt = parts.findIndex((p) => p.type === 'hour');
+    return { label: parts[at].value, before: at < hourAt };
+  }
+
+  function digitsText(now) {
+    const hour = state.settings.mode === '12' ? ((now.hour + 11) % 12) + 1 : now.hour;
+    const core = `${pad2(hour)}:${pad2(now.minute)}`;
+    return state.settings.seconds ? `${core}:${pad2(now.second)}` : core;
+  }
+
+  function dateText(now) {
+    const { date, weekday } = state.settings;
+    if (!date && !weekday) return '';
+    const options = { ...WESTERN };
+    if (date) Object.assign(options, { year: 'numeric', month: 'short', day: 'numeric' });
+    if (weekday) options.weekday = date ? 'short' : 'long';
+    return formatter(options).format(now.wall);
+  }
+
+  function tzText(now) {
+    if (state.settings.tz === 'utc') return 'UTC';
+    const abs = Math.abs(now.offsetMin);
+    const offset = `UTC${now.offsetMin < 0 ? '−' : '+'}${Math.floor(abs / 60)}${abs % 60 ? `:${pad2(abs % 60)}` : ''}`;
+    return `${t('controls.local')} (⁦${offset}⁩)`;
+  }
+
+  function spokenText(now) {
+    const options = { hour: 'numeric', minute: '2-digit', hour12: state.settings.mode === '12' };
+    if (state.settings.seconds) options.second = '2-digit';
+    const parts = [formatter(options).format(now.wall)];
+    const day = formatter({ ...WESTERN, year: 'numeric', month: 'long', day: 'numeric', weekday: 'long' }).format(now.wall);
+    parts.push(day, state.settings.tz === 'utc' ? 'UTC' : t('controls.local'));
+    return `${t('a11y.now')}: ${parts.join(', ')}`;
+  }
+
+  function renderHands(now) {
+    const smooth = smoothRunning() ? now.ms / 1000 : 0;
+    const turn = (node, deg) => { node.style.transform = `rotate(${deg}deg)`; };
+    turn(el.handHour, ((now.hour % 12) + now.minute / 60 + now.second / 3600) * 30);
+    turn(el.handMin, (now.minute + now.second / 60) * 6);
+    turn(el.handSec, (now.second + smooth) * 6);
+  }
+
+  const setText = (node, text) => { if (node.textContent !== text) node.textContent = text; };
+
+  function render(force, nowMs) {
+    const now = getNow(nowMs);
+    const { mode, view, seconds } = state.settings;
+    setText(el.digits, digitsText(now));
+    const period = mode === '12' ? dayPeriod(now.wall) : null;
+    setText(el.periodBefore, period && period.before ? period.label : '');
+    setText(el.periodAfter, period && !period.before ? period.label : '');
+    if (view !== 'digital') renderHands(now);
+    if (currentSkin() === 'sky') paintSky(false, now);
+
+    const minute = Math.floor(now.date.getTime() / 60000);
+    const newMinute = minute !== state.lastMinute;
+    const newZone = now.offsetMin !== state.lastOffset; // the device moved, or summer time began or ended
+    const turned = force || newMinute || newZone;
+    if (turned) {
+      setText(el.dateLine, dateText(now));
+      setText(el.tzLine, tzText(now));
+      el.app.classList.toggle('has-date', el.dateLine.textContent !== '');
+      if (state.lastMinute !== -1 && newMinute) chimeFor(now, minute);
+      state.lastMinute = minute;
+      state.lastOffset = now.offsetMin;
+      const lines = `${el.dateLine.textContent}|${el.tzLine.textContent}`;
+      if (lines !== state.lastLines) {
+        state.lastLines = lines;
+        fit();
+      }
+    }
+    if (turned || seconds) el.spoken.setAttribute('aria-label', spokenText(now));
+  }
+
+  /* ---------- tickers ---------- */
+
+  const smoothRunning = () => state.settings.smooth && state.settings.seconds
+    && state.settings.view !== 'digital' && !motionQuery.matches;
+
+  function stopTickers() {
+    if (state.engine) state.engine.stop();
+    window.cancelAnimationFrame(state.smoothRaf);
+    state.smoothRaf = 0;
+  }
+
+  function startTickers() {
+    stopTickers();
+    if (!state.engine) {
+      state.engine = new window.ClockCore.TimeEngine({
+        preferWorker: false, // patched for standalone file: main-thread timer instead of (relative) worker
+        workerUrl: null
+      });
+    }
+    state.engine.start({
+      stepMs: state.settings.seconds ? 1000 : 60000,
+      onTick: (tick) => render(false, tick && tick.nowMs)
+    });
+    if (smoothRunning()) {
+      const loop = () => {
+        renderHands(getNow());
+        state.smoothRaf = window.requestAnimationFrame(loop);
+      };
+      state.smoothRaf = window.requestAnimationFrame(loop);
+    }
+  }
+
+  /* ---------- size: the largest that fits, the same for every time of day ---------- */
+
+  function rulerWidth(text) {
+    el.ruler.textContent = text;
+    return el.ruler.getBoundingClientRect().width / 60;
+  }
+
+  // Widths in em, measured with the widest figures and the longer of the two AM/PM words.
+  // The rulers are small because system fonts set small letters wider: the result errs on the safe side.
+  function widestTime() {
+    const core = (d) => (state.settings.seconds ? `${d}${d}:${d}${d}:${d}${d}` : `${d}${d}:${d}${d}`);
+    let width = Math.max(rulerWidth(core('0')), rulerWidth(core('8')));
+    if (state.settings.mode === '12') {
+      const base = Date.UTC(2026, 0, 1);
+      let word = 0;
+      for (let h = 0; h < 24; h += 1) {
+        const period = dayPeriod(new Date(base + h * 3600000));
+        if (period) word = Math.max(word, rulerWidth(period.label));
+      }
+      // same figures as in the stylesheet: .fsc-period { font-size:.42em; margin:.3em }
+      width += word * 0.42 + 0.3 * 0.42;
+      el.stage.style.setProperty('--fit-period', `${(word + 0.01).toFixed(3)}em`); // AM and PM take the same room
+    }
+    return width;
+  }
+
+  const fitCache = { key: '', time: 0, meta: 0 };
+
+  function fit() {
+    const box = el.stage.getBoundingClientRect();
+    const cs = getComputedStyle(el.stage);
+    const W = box.width - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+    if (!(W > 40) || !(box.height > 40)) return;
+
+    const { mode, seconds } = state.settings;
+    const key = [mode, seconds, currentSkin(), el.dateLine.textContent, el.tzLine.textContent, cs.fontFamily].join('|');
+    if (fitCache.key !== key) {
+      fitCache.key = key;
+      fitCache.time = widestTime();
+      const wide = (text) => {
+        el.rulerMeta.textContent = text;
+        return el.rulerMeta.getBoundingClientRect().width / 15;
+      };
+      const day = el.dateLine.textContent;
+      // same figures as in the stylesheet: .fsc-meta { gap:0 .6em }
+      fitCache.meta = wide(el.tzLine.textContent) + (day ? wide(day) + wide('•') + 1.2 : 0) + 0.05;
+    }
+    let best;
+    if (state.expanded === 'none') {
+      best = solve(W, box.height - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom));
+    } else {
+      // Filling the screen. The buttons that step aside may lie over the clock on a low screen,
+      // the close button that always stays may not.
+      const clear = (name) => parseFloat(el.app.style.getPropertyValue(name)) || 0;
+      const free = box.height - clear('--clear-top') - clear('--clear-bottom');
+      const edge = Math.max(free < 240 ? 8 : 14, Math.min(free * 0.07, 84));
+      const stays = state.expanded === 'page';
+      el.app.classList.toggle('is-low', stays && free < 240); // the close button shows its sign only
+      const place = (top, bottom, side = 0) => {
+        const found = solve(W - side, free - top - bottom);
+        el.stage.style.setProperty('--edge-top', px(top));
+        el.stage.style.setProperty('--edge-bottom', px(bottom));
+        el.stage.style.setProperty('--side', px(side));
+        show(found);
+        return { ...found, top, bottom, side };
+      };
+      // In short landscape windows the consent panel may leave only one row.
+      // Reserve both ends for settings and close without changing saved preferences.
+      if (stays && free < 112) {
+        const side = Math.max(el.btnClose.offsetWidth, el.btnMore.offsetWidth) + 8;
+        place(4, 4, side * 2);
+        el.stage.style.setProperty('--side', '0px');
+        el.app.style.setProperty('--bar-bottom', '0px');
+        if (el.toast.classList.contains('show')) positionNotice();
+        if (currentSkin() === 'sky') scatterStars();
+        return;
+      }
+      // 1. the whole screen, moved down only as far as the close button makes it necessary
+      let top = edge;
+      best = place(top, edge);
+      while (stays && top < 80 && touchesClose()) {
+        top += 4;
+        best = place(top, edge);
+      }
+      // 2. the column beside the close button, where that gives a clearly larger clock
+      if (stays && top > edge) {
+        const side = place(edge, edge, el.btnClose.offsetWidth + 20);
+        if (side.score > best.score * 1.08 && !touchesClose()) best = side;
+      }
+      // 3. between the two bars, where the clock loses little by it: a choice and its result are seen together
+      // In short landscape windows reserve a line for the notice even after it fades.
+      // This keeps the clock still when the controls reappear.
+      const short = stays && box.width > box.height && box.height <= 520 && free >= 160;
+      const between = place(el.topbar.offsetHeight + 6, el.bottombar.offsetHeight + (short ? 34 : 6));
+      if (short || between.score >= best.score * 0.88) best = between;
+      else place(best.top, best.bottom, best.side);
+    }
+    el.app.style.setProperty('--bar-bottom', px(el.bottombar.offsetHeight));
+    show(best);
+    if (currentSkin() === 'sky') scatterStars();
+    if (el.toast.classList.contains('show')) positionNotice();
+  }
+
+  const px = (v) => `${Math.floor(v * 10) / 10}px`;
+
+  function show(found) {
+    el.app.dataset.layout = found.layout;
+    el.app.dataset.meta = String(found.m.lines);
+    el.stage.style.setProperty('--fit-time', px(found.f));
+    el.stage.style.setProperty('--fit-dial', px(found.d));
+    el.stage.style.setProperty('--fit-gap', px(found.gap || 0));
+    el.stage.style.setProperty('--fit-meta', px(found.m.size));
+  }
+
+  // Does the close button lie on the figures, the date or the dial (a circle, not its square)?
+  function touchesClose() {
+    const c = el.btnClose.getBoundingClientRect();
+    const room = 6;
+    const box = [el.digital, el.meta].some((node) => {
+      const r = node.getBoundingClientRect();
+      return r.width > 0 && r.left < c.right + room && c.left < r.right + room && r.top < c.bottom + room && c.top < r.bottom + room;
+    });
+    if (box) return true;
+    const d = el.dial.getBoundingClientRect();
+    if (!d.width) return false;
+    const [x, y] = [(d.left + d.right) / 2, (d.top + d.bottom) / 2];
+    const [nx, ny] = [Math.max(c.left, Math.min(x, c.right)), Math.max(c.top, Math.min(y, c.bottom))];
+    return Math.hypot(nx - x, ny - y) < d.width / 2 + room;
+  }
+
+  // The best sizes and arrangement for a given room.
+  function solve(W, H) {
+    const { view } = state.settings;
+    const tw = fitCache.time;
+    const mw = fitCache.meta;
+
+    const metaSize = (wanted, room) => {
+      const top = Math.max(15, Math.min(wanted, H * 0.085));
+      const size = Math.max(14, Math.min(top, (room - 3) / mw));
+      const lines = mw * size > room - 2 ? 2 : 1;
+      return { size, lines, height: size * 1.4 * lines + size * 0.35 };
+    };
+    const balance = (f, d) => Math.min(f, d / 2.9) + 0.12 * (f + d / 2.9);
+
+    let best = null;
+    const landscape = state.expanded !== 'none' && window.innerWidth > window.innerHeight;
+    const keep = (candidate) => {
+      if (!best || (landscape && best.layout === 'col' && candidate.layout === 'row')
+        || (candidate.score > best.score && (!landscape || best.layout === candidate.layout))) {
+        best = candidate;
+      }
+    };
+
+    if (view === 'digital') {
+      for (let k = 1; k > 0.04; k -= 0.01) {
+        const f = (W / tw) * k;
+        const m = metaSize(f * 0.17, W);
+        if (f + m.height <= H) { keep({ layout: 'col', f, d: 0, m, score: f }); break; }
+      }
+    } else if (view === 'analog') {
+      const m = metaSize(Math.min(W, H) * 0.055, W);
+      keep({ layout: 'col', f: 0, d: Math.min(W, H - m.height), m, score: Math.min(W, H - m.height) });
+    } else {
+      const gap = Math.max(14, Math.min(W, H) * 0.05);
+      for (let k = 1; k > 0.3; k -= 0.01) {
+        const f = (W / tw) * k;
+        const m = metaSize(f * 0.2, W);
+        const d = Math.min(W, H - f - m.height - gap);
+        if (d > 60) keep({ layout: 'col', f, d, m, gap, score: balance(f, d) });
+      }
+      for (let share = 0.24; share < 0.56; share += 0.01) {
+        const d = Math.min(H, W * share);
+        const room = W - d - gap * 1.5;
+        const target = Math.min(room / tw, H * 0.7);
+        const m = metaSize(target * 0.2, room);
+        const f = Math.min(target, H - m.height);
+        if (f > 10 && f + m.height <= H) keep({ layout: 'row', f, d, m, gap: gap * 1.5, score: balance(f, d) });
+      }
+    }
+    if (!best) best = { layout: 'col', f: Math.min(W / tw, H * 0.4), d: Math.min(W, H) * 0.4, m: { size: 14, lines: 2 }, score: 0 };
+    return best;
+  }
+
+  /* ---------- fullscreen, or filling the screen inside the page ---------- */
+
+  const requestApi = el.app.requestFullscreen || el.app.webkitRequestFullscreen;
+  const fullscreenElement = () => document.fullscreenElement || document.webkitFullscreenElement || null;
+  const apiUsable = () => typeof requestApi === 'function'
+    && (document.fullscreenEnabled || document.webkitFullscreenEnabled) === true;
+
+  async function enterExpanded() {
+    if (state.expanded !== 'none') return;
+    if (apiUsable()) {
+      try {
+        await requestApi.call(el.app, { navigationUI: 'hide' });
+        return; // fullscreenchange does the rest
+      } catch {
+        // refused (embedded page, policy): fill the screen inside the page instead
+      }
+    }
+    enterPageMode();
+  }
+
+  // The shared QR shortcut can arrive after the user has already expanded the clock.
+  function disableQr() {
+    const qr = document.querySelector('body > .page-qr-fab');
+    if (!qr || qr.inert) return;
+    if (!state.inerted.includes(qr)) state.inerted.push(qr);
+    qr.inert = true;
+  }
+  const qrObserver = new MutationObserver(disableQr);
+
+  function enterPageMode() {
+    if (state.expanded !== 'none') return;
+    document.querySelectorAll('nav.global-nav details[open]').forEach(menu => { menu.open = false; });
+    state.returnScroll = window.scrollY;
+    document.documentElement.classList.add('fsc-lock');
+    const main = el.app.parentElement;
+    const others = [...main.children].filter((n) => n !== el.app);
+    [...document.body.children].forEach((n) => {
+      if (n !== main && /^(HEADER|FOOTER)$/.test(n.tagName)) others.push(n);
+      if (n.classList.contains('skip-link')) others.push(n);
+    });
+    state.inerted = others.filter((n) => !n.inert);
+    state.inerted.forEach((n) => { n.inert = true; });
+    disableQr();
+    qrObserver.observe(document.body, { childList: true });
+    setExpanded('page');
+    showToast(t('notice.fillScreen'));
+  }
+
+  function leaveExpanded() {
+    if (state.expanded === 'api') {
+      const exit = document.exitFullscreen || document.webkitExitFullscreen;
+      Promise.resolve(exit.call(document)).catch(() => {});
+    } else if (state.expanded === 'page') {
+      document.documentElement.classList.remove('fsc-lock');
+      qrObserver.disconnect();
+      state.inerted.forEach((n) => { n.inert = false; });
+      state.inerted = [];
+      setExpanded('none');
+      window.scrollTo(0, state.returnScroll);
+      resetBrowserBars();
+    }
+  }
+
+  function toggleExpanded() {
+    if (state.expanded === 'none') enterExpanded(); else leaveExpanded();
+  }
+
+  function setExpanded(next) {
+    if (state.expanded === next) return;
+    const leaving = next === 'none';
+    state.expanded = next;
+    el.app.dataset.expanded = next;
+    el.app.style.removeProperty('--clear-top');
+    el.app.style.removeProperty('--clear-bottom');
+    window.clearInterval(state.clearTimer);
+    state.clearKey = '';
+    if (leaving) foldBars(false);
+    placeSkins();
+    el.stage.style.removeProperty('--side');
+    el.app.classList.remove('is-low');
+    if (next === 'page') state.clearTimer = window.setInterval(keepClearOfOverlays, 1000);
+    syncControls();
+    paintFrame();
+    fit();
+    wake();
+    if (leaving) {
+      if (!anyDialogOpen()) el.btnFullscreen.focus({ preventScroll: true });
+    } else {
+      state.keyboardNav = false;
+      el.stage.focus({ preventScroll: true });
+      keepClearOfOverlays();
+    }
+    syncWakeLock();
+  }
+
+  // Filling the screen inside the page: the consent banner and an anchor advertisement stay above
+  // the clock. Move the clock and its buttons out from under whatever is lying on top.
+  function keepClearOfOverlays() {
+    // A modal masks the overlays in hit tests. Keep the folded controls in it until close.
+    if (state.expanded !== 'page' || anyDialogOpen()) return;
+    const w = window.innerWidth;
+    const h = window.innerHeight;
+    let top = 0;
+    let bottom = 0;
+    const look = (x, y) => {
+      for (const node of document.elementsFromPoint(x, y)) {
+        if (node === el.app || el.app.contains(node)) return;
+        if (node === document.documentElement || node === document.body) return;
+        const r = node.getBoundingClientRect();
+        if (r.height > h * 0.8) continue; // covers everything: there is nowhere to go
+        if (r.top + r.bottom > h) bottom = Math.max(bottom, h - r.top);
+        else top = Math.max(top, r.bottom);
+      }
+    };
+    [0.08, 0.5, 0.92].forEach((part) => [2, 26, 50].forEach((y) => { look(w * part, y); look(w * part, h - 1 - y); }));
+    top = Math.round(Math.max(0, Math.min(top, h - 48)));
+    bottom = Math.round(Math.max(0, Math.min(bottom, h - 48 - top)));
+    const key = [w, h, top, bottom].join();
+    if (key === state.clearKey) return;
+    state.clearKey = key;
+    el.app.style.setProperty('--clear-top', `${top}px`);
+    el.app.style.setProperty('--clear-bottom', `${bottom}px`);
+    foldBars(false);
+    placeSkins();
+    // Use the same minimum for every view so switching views never moves the controls.
+    // solve() needs a 60px dial, two metadata lines plus their margin, and fit() adds two edges.
+    const minClock = Math.ceil(60 + 14 * (2 * 1.4 + 0.35) + 2 * 6);
+    const betweenBars = h - top - bottom - el.topbar.offsetHeight - el.bottombar.offsetHeight;
+    // Upright, with the consent panel or an advertisement on screen: bars over the clock would hide the time.
+    const covered = (top || bottom) && h > w && betweenBars < Math.min(w, 440);
+    foldBars(betweenBars < minClock || Boolean(covered));
+    fit();
+  }
+
+  // While the clock fills the screen, the chooser may not cost it room: where it would need a row of its own,
+  // it stands at the top of the settings instead. The clock keeps the size it had without the looks.
+  function placeSkins() {
+    if (!hasSkins || anyDialogOpen() || el.app.classList.contains('is-folded')) return;
+    const focused = document.activeElement;
+    el.bottombar.append(el.skins);
+    if (state.expanded !== 'none') {
+      const height = el.bottombar.offsetHeight;
+      el.folded.prepend(el.skins);
+      if (el.bottombar.offsetHeight === height) el.bottombar.append(el.skins);
+    }
+    if (focused && focused !== document.activeElement && el.skins.contains(focused)) focused.focus({ preventScroll: true });
+  }
+
+  // Too low for both bars and a strip of the clock between them: only "settings" and "close" stay, the other controls move into the settings.
+  function foldBars(fold) {
+    if (fold === el.app.classList.contains('is-folded')) return;
+    const focused = document.activeElement;
+    el.app.classList.toggle('is-folded', fold);
+    if (fold) el.folded.append(el.segView, ...barItems);
+    else {
+      el.topbar.append(el.segView);
+      el.bottombar.append(...barItems);
+      placeSkins();
+    }
+    if (focused && focused !== document.activeElement && el.app.contains(focused)) focused.focus({ preventScroll: true });
+  }
+
+  /* ---------- controls that step aside ---------- */
+
+  const anyDialogOpen = () => el.dialogSettings.open || el.dialogHelp.open;
+
+  function wake() {
+    el.app.classList.remove('is-idle');
+    window.clearTimeout(state.idleTimer);
+    if (state.expanded === 'none') return;
+    state.idleTimer = window.setTimeout(goIdle, HIDE_AFTER_MS);
+  }
+
+  function goIdle() {
+    window.clearTimeout(state.idleTimer);
+    if (state.expanded === 'none' || anyDialogOpen()) return;
+    const inBars = el.topbar.contains(document.activeElement) || el.bottombar.contains(document.activeElement);
+    // Someone walking through the buttons with the Tab key keeps them; a clicked button does not.
+    if (state.keyboardNav && inBars) return;
+    if (inBars) el.stage.focus({ preventScroll: true });
+    el.app.classList.add('is-idle');
+  }
+
+  function positionNotice() {
+    el.toast.classList.remove('in-corner');
+    el.toast.style.removeProperty('--notice-lift');
+    if (state.expanded !== 'page') return;
+    const notice = el.toast.getBoundingClientRect();
+    const meta = el.meta.getBoundingClientRect();
+    const dial = el.dial.getBoundingClientRect();
+    // Use the space beside the round dial when the notice would cover the six.
+    if (notice.top < Math.max(meta.bottom, dial.bottom)) {
+      el.toast.classList.add('in-corner');
+      if (state.settings.view === 'analog' && notice.top < meta.bottom) {
+        el.toast.style.setProperty('--notice-lift', px(notice.bottom - meta.top + 1));
+      }
+    }
+  }
+
+  function showToast(text) {
+    el.toast.textContent = text;
+    el.toast.classList.add('show');
+    positionNotice();
+    window.clearTimeout(showToast.timer);
+    showToast.timer = window.setTimeout(() => el.toast.classList.remove('show'), 2200);
+  }
+
+  // While the settings are open, a toast would lie behind them and stay unread: answer inside them.
+  function say(text) {
+    el.settingsStatus.textContent = text;
+    window.clearTimeout(say.timer);
+    say.timer = window.setTimeout(() => { el.settingsStatus.textContent = ''; }, 4000);
+  }
+
+  /* ---------- keep the screen on: only while the clock fills it ---------- */
+
+  async function syncWakeLock() {
+    const wanted = state.settings.wakelock && state.expanded !== 'none' && document.visibilityState === 'visible';
+    const ticket = ++state.wakeTicket;
+    if (!wanted) {
+      const handle = state.wakeHandle;
+      state.wakeHandle = null;
+      if (handle) handle.release().catch(() => {});
+      return;
+    }
+    if (state.wakeHandle) return;
+    if (!navigator.wakeLock) return;
+    try {
+      const handle = await navigator.wakeLock.request('screen');
+      if (ticket !== state.wakeTicket) { handle.release().catch(() => {}); return; }
+      state.wakeHandle = handle;
+      state.wakeFailed = false;
+      handle.addEventListener('release', () => {
+        if (state.wakeHandle === handle) state.wakeHandle = null;
+      });
+    } catch {
+      state.wakeFailed = true;
+    }
+    syncWakeNotice();
+  }
+
+  function syncWakeNotice() {
+    const missing = !navigator.wakeLock || state.wakeFailed;
+    el.wakeNotice.textContent = missing
+      ? t('notice.wakeUnavailable')
+      : t('notice.wake');
+  }
+
+  /* ---------- chime ---------- */
+
+  async function ensureAudio() {
+    try {
+      const Ctx = window.AudioContext || window.webkitAudioContext;
+      if (!state.audio && Ctx) {
+        state.audio = new Ctx();
+        state.audio.addEventListener('statechange', syncSoundNotice);
+      }
+      if (state.audio && state.audio.state !== 'running') await state.audio.resume();
+    } catch {
+      // the notice in the settings explains what is missing
+    }
+    syncSoundNotice();
+  }
+
+  // Browsers allow sound only from something the person does. Called from every press of a clock button
+  // (mouse, finger, Enter, Space) and every shortcut, so the way of starting makes no difference.
+  function prepareSound() {
+    if (state.settings.chime !== 'off' && !soundReady()) ensureAudio();
+  }
+
+  const soundReady = () => Boolean(state.audio && state.audio.state === 'running');
+
+  function beep(times) {
+    for (let i = 0; i < times; i += 1) {
+      const osc = state.audio.createOscillator();
+      const gain = state.audio.createGain();
+      osc.frequency.value = 880;
+      osc.connect(gain);
+      gain.connect(state.audio.destination);
+      const start = state.audio.currentTime + i * 0.15;
+      gain.gain.setValueAtTime(0.0001, start);
+      gain.gain.exponentialRampToValueAtTime(0.08, start + 0.01);
+      gain.gain.exponentialRampToValueAtTime(0.0001, start + 0.08);
+      osc.start(start);
+      osc.stop(start + 0.1);
+    }
+  }
+
+  // The minute is counted on the world clock, so changing the time zone is never a new minute.
+  function chimeFor(now, minute) {
+    if (state.settings.chime === 'off' || minute === state.lastChimeMinute || !soundReady()) return;
+    state.lastChimeMinute = minute;
+    if (state.settings.chime === 'min') beep(1);
+    else if (now.minute === 0) beep(2);
+  }
+
+  function syncSoundNotice() {
+    el.soundRow.hidden = state.settings.chime === 'off' || soundReady();
+  }
+
+  /* ---------- controls ---------- */
+
+  const themeLabel = (theme) => t({ auto: 'controls.themeAuto', dark: 'controls.themeDark', light: 'controls.themeLight' }[theme], theme);
+
+  const skinLabel = (skin) => ({
+    standard: t('skin.standard'),
+    classroom: t('skin.classroom'),
+    black: t('skin.black'),
+    paper: t('skin.paper'),
+    sky: t('skin.sky')
+  }[skin]);
+  // Beside the other looks, light and dark are a matter of the standard look alone.
+  const themeName = () => (hasSkins ? t('skin.brightness') : t('controls.theme'));
+
+  function syncControls() {
+    const s = state.settings;
+    ['view', 'mode', 'skin', 'tz', 'theme'].forEach((name) => {
+      el.app.querySelectorAll(`input[name="fsc-${name}"]`).forEach((input) => { input.checked = input.value === s[name]; });
+    });
+    el.btnSeconds.setAttribute('aria-pressed', String(s.seconds));
+
+    const fixed = currentSkin() !== 'standard';
+    const themeText = `${themeName()}: ${themeLabel(s.theme)}`;
+    el.btnTheme.setAttribute('aria-label', fixed ? t('notice.themeFixed') : themeText);
+    if (hasSkins) {
+      setText(el.skinName, skinLabel(s.skin));
+      el.app.querySelectorAll('input[name="fsc-skin"]').forEach((input) => { input.parentElement.title = skinLabel(input.value); });
+      el.btnTheme.setAttribute('aria-disabled', String(fixed));
+      setText(el.themeNotice, fixed ? t('notice.themeLater') : '');
+    }
+    el.btnTheme.title = el.btnTheme.getAttribute('aria-label');
+
+    el.chkDate.checked = s.date;
+    el.chkWeekday.checked = s.weekday;
+    el.chkSmooth.checked = s.smooth && !motionQuery.matches;
+    el.chkSmooth.disabled = motionQuery.matches || !s.seconds || s.view === 'digital';
+    el.selChime.value = s.chime;
+    el.chkWake.checked = s.wakelock;
+    el.chkWake.disabled = !navigator.wakeLock;
+    el.chkShortcuts.checked = s.shortcuts;
+    syncWakeNotice();
+    syncSoundNotice();
+
+    const label = state.expanded !== 'none'
+      ? t('controls.exitFullscreen')
+      : (apiUsable() ? t('controls.fullscreen') : t('controls.fillScreen'));
+    el.btnFullscreenText.textContent = label;
+    el.app.classList.toggle('no-seconds', !s.seconds);
+  }
+
+  function apply(keys) {
+    const has = (...names) => names.some((n) => keys.includes(n));
+    applyLook();
+    syncControls();
+    render(true);
+    fit();
+    if (has('seconds', 'smooth', 'view')) startTickers();
+    if (has('wakelock')) syncWakeLock();
+    if (has('chime') && state.settings.chime !== 'off') ensureAudio();
+  }
+
+  function nextTheme() {
+    if (currentSkin() !== 'standard') {
+      showToast(t('notice.themeFixed'));
+      return;
+    }
+    // From "auto" go first to the other one, so that the first press always shows a change.
+    const { theme } = state.settings;
+    const system = document.documentElement.dataset.theme || (darkQuery.matches ? 'dark' : 'light');
+    const other = system === 'dark' ? 'light' : 'dark';
+    const next = theme === 'auto' ? other : (theme === other ? system : 'auto');
+    change({ theme: next });
+    showToast(`${themeName()}: ${themeLabel(next)}`);
+  }
+
+  function nextChime() {
+    const order = ENUMS.chime;
+    const next = order[(order.indexOf(state.settings.chime) + 1) % order.length];
+    change({ chime: next });
+    const name = t({ off: 'controls.chimeOff', min: 'controls.chimeMin', hour: 'controls.chimeHour' }[next], next);
+    showToast(`${t('controls.chime')}: ${name}`);
+  }
+
+  async function copyLink() {
+    const text = linkForSettings();
+    let done = false;
+    try {
+      await navigator.clipboard.writeText(text);
+      done = true;
+    } catch {
+      const area = document.createElement('textarea');
+      area.className = 'ui-textarea-copy';
+      area.value = text;
+      area.readOnly = true;
+      area.style.cssText = 'position:fixed;opacity:0';
+      el.dialogSettings.appendChild(area);
+      area.select();
+      try { done = document.execCommand('copy'); } catch { done = false; }
+      area.remove();
+    }
+    say(done ? t('controls.copied') : t('controls.copyFailed'));
+  }
+
+  /* ---------- keys ---------- */
+
+  function onKeydown(event) {
+    const { key, target } = event;
+    if (key === 'Tab') {
+      state.keyboardNav = true;
+      wake();
+      return;
+    }
+    if (event.defaultPrevented || event.repeat || event.isComposing || event.ctrlKey || event.metaKey || event.altKey) return;
+    if (anyDialogOpen()) return;
+    if (key === 'Escape') {
+      if (state.expanded !== 'none') leaveExpanded();
+      return;
+    }
+    if (event.repeat || !state.settings.shortcuts) return;
+    const inClock = el.app.contains(target);
+    if (target && target.closest) {
+      if (target.closest('input:not([type="radio"]):not([type="checkbox"]), textarea, select, [contenteditable]:not([contenteditable="false"])')) return;
+      if (!inClock && target.closest('button, a, summary, input')) return;
+    }
+    const actions = {
+      f: toggleExpanded,
+      s: () => change({ seconds: !state.settings.seconds }),
+      m: () => change({ mode: state.settings.mode === '24' ? '12' : '24' }),
+      u: () => change({ tz: state.settings.tz === 'utc' ? 'local' : 'utc' }),
+      t: nextTheme,
+      c: nextChime,
+      w: () => {
+        change({ wakelock: !state.settings.wakelock });
+        showToast(`${t('controls.wakelock')}: ${state.settings.wakelock ? t('state.on') : t('state.off')}`);
+      },
+      '?': () => openDialog(el.dialogHelp)
+    };
+    actions.h = actions.m;
+    actions['？'] = actions['?'];
+    const action = actions[String(key).toLowerCase()];
+    if (!action) return;
+    event.preventDefault();
+    prepareSound();
+    action();
+  }
+
+  function openDialog(dialog) {
+    if (dialog.open) return;
+    dialog.showModal();
+    dialog.scrollTop = 0;
+    wake();
+  }
+
+  /* ---------- wiring ---------- */
+
+  function bind() {
+    el.btnFullscreen.addEventListener('click', toggleExpanded);
+    el.btnClose.addEventListener('click', leaveExpanded);
+    el.btnSeconds.addEventListener('click', () => change({ seconds: !state.settings.seconds }));
+    el.btnTheme.addEventListener('click', nextTheme);
+    el.btnMore.addEventListener('click', () => openDialog(el.dialogSettings));
+    el.btnHelp.addEventListener('click', () => openDialog(el.dialogHelp));
+    el.btnCopyLink.addEventListener('click', copyLink);
+    el.btnReset.addEventListener('click', reset);
+    el.btnSound.addEventListener('click', async () => {
+      await ensureAudio();
+      if (soundReady()) beep(1);
+    });
+
+    el.app.addEventListener('change', (event) => {
+      const input = event.target;
+      if (input.type !== 'radio' || !/^fsc-/.test(input.name)) return;
+      change({ [input.name.slice(4)]: input.value });
+      // a low screen has no room for the name beside the samples
+      if (input.name === 'fsc-skin' && !el.skinName.offsetParent) showToast(skinLabel(input.value));
+    });
+    el.chkDate.addEventListener('change', () => change({ date: el.chkDate.checked }));
+    el.chkWeekday.addEventListener('change', () => change({ weekday: el.chkWeekday.checked }));
+    el.chkSmooth.addEventListener('change', () => change({ smooth: el.chkSmooth.checked }));
+    el.chkWake.addEventListener('change', () => change({ wakelock: el.chkWake.checked }));
+    el.chkShortcuts.addEventListener('change', () => change({ shortcuts: el.chkShortcuts.checked }));
+    el.selChime.addEventListener('change', () => change({ chime: el.selChime.value }));
+
+    [el.dialogSettings, el.dialogHelp].forEach((dialog) => {
+      dialog.addEventListener('close', () => {
+        el.settingsStatus.textContent = '';
+        syncControls();
+        placeSkins();
+        keepClearOfOverlays();
+        wake();
+      });
+      dialog.addEventListener('click', (event) => { if (event.target === dialog) dialog.close(); });
+    });
+
+    document.addEventListener('keydown', onKeydown);
+
+    const onFullscreenChange = () => {
+      const on = fullscreenElement() === el.app;
+      if (on) setExpanded('api');
+      else if (state.expanded === 'api') setExpanded('none');
+    };
+    document.addEventListener('fullscreenchange', onFullscreenChange);
+    document.addEventListener('webkitfullscreenchange', onFullscreenChange);
+
+    // A mouse shows the controls by moving. A finger shows or hides them by tapping the clock;
+    // they appear only after the tap is over, so the tap cannot press a button that was hidden.
+    el.app.addEventListener('pointermove', (event) => {
+      if (event.pointerType !== 'mouse') return;
+      const last = state.lastMouse;
+      state.lastMouse = [event.clientX, event.clientY];
+      if (last && Math.hypot(last[0] - event.clientX, last[1] - event.clientY) < 3) return;
+      wake();
+    });
+    // The focus ring is for people who use the keyboard: Safari also draws it after a tap.
+    document.addEventListener('pointerdown', () => { el.app.dataset.input = 'pointer'; }, true);
+    document.addEventListener('keydown', () => { el.app.dataset.input = 'key'; }, true);
+    el.app.addEventListener('pointerdown', (event) => {
+      state.keyboardNav = false;
+      state.lastPointer = event.pointerType;
+    });
+    el.app.addEventListener('click', prepareSound, true);
+    el.app.addEventListener('click', (event) => {
+      const onClock = el.stage.contains(event.target) || event.target === el.app;
+      if (onClock && state.expanded !== 'none' && state.lastPointer !== 'mouse'
+        && !el.app.classList.contains('is-idle')) goIdle();
+      else wake();
+    });
+
+    function catchUp() {
+      if (document.visibilityState === 'visible') {
+        // Catch up without sounding a chime for the minutes that passed meanwhile.
+        state.lastMinute = -1;
+        render(true);
+        startTickers();
+        if (state.audio) prepareSound(); // a call or another app may have stopped it
+      } else {
+        stopTickers();
+      }
+      syncWakeLock();
+    }
+    document.addEventListener('visibilitychange', catchUp);
+    window.addEventListener('focus', catchUp);
+    window.addEventListener('pageshow', catchUp);
+
+    new ResizeObserver(() => fit()).observe(el.stage);
+    window.addEventListener('resize', () => { placeSkins(); keepClearOfOverlays(); });
+    if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { fitCache.key = ''; fit(); });
+
+    const onSystemLook = () => applyLook();
+    darkQuery.addEventListener('change', onSystemLook);
+    motionQuery.addEventListener('change', () => { syncControls(); startTickers(); });
+    new MutationObserver(onSystemLook).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+  }
+
+  function buildDial() {
+    const NS = 'http://www.w3.org/2000/svg';
+    const make = (name, attrs) => {
+      const node = document.createElementNS(NS, name);
+      Object.entries(attrs).forEach(([k, v]) => node.setAttribute(k, v));
+      return node;
+    };
+    for (let i = 0; i < 60; i += 1) {
+      const major = i % 5 === 0;
+      el.marks.appendChild(make('line', {
+        class: major ? 'major' : 'minor', x1: 100, y1: 7, x2: 100, y2: major ? 15.5 : 11, transform: `rotate(${i * 6} 100 100)`
+      }));
+    }
+    for (let h = 1; h <= HOUR_MARKS; h += 1) {
+      const angle = (h * 30 * Math.PI) / 180;
+      const node = make('text', {
+        class: h % 3 === 0 ? 'quarter' : 'other', // the others show in the classroom look only
+        x: (100 + 71 * Math.sin(angle)).toFixed(2),
+        y: (100 - 71 * Math.cos(angle)).toFixed(2),
+        dy: '.36em'
+      });
+      node.textContent = String(h);
+      el.numerals.appendChild(node);
+    }
+  }
+
+  function init() {
+    state.saved = loadSaved();
+    state.settings = { ...DEFAULTS, ...state.saved, ...loadLink(window.location.search) };
+    buildDial();
+    el.app.dataset.expanded = 'none';
+    applyLook();
+    syncControls();
+    render(true);
+    fit();
+    startTickers();
+    bind();
+    el.app.classList.add('is-ready');
+    refreshDictionary();
+  }
+
+  init();
+})();
+
+</script>
+<script>
+/* Auto-start: enter the site's built-in "fill the page" mode (data-expanded="page")
+   immediately on load, without a click and without true desktop fullscreen.
+   Trick: pretend Fullscreen API is disabled, so the clock's own fallback
+   switches to page mode (fixed, inset: 0, 100dvh of the browser window). */
+(function () {
+  var a = document.getElementById('fullscreenClockApp');
+  if (!a) return;
+  try { Object.defineProperty(document, 'fullscreenEnabled', { value: false, configurable: true }); } catch (e) {}
+  try { Object.defineProperty(document, 'webkitFullscreenEnabled', { value: false, configurable: true }); } catch (e) {}
+  var btn = document.getElementById('fullscreenClockBtnFullscreen');
+  if (btn) btn.click();
+  setTimeout(function () {
+    if (a.dataset.expanded !== 'page' && !document.fullscreenElement && !document.webkitFullscreenElement) {
+      document.documentElement.classList.add('fsc-lock');
+      a.dataset.expanded = 'page';
+      window.scrollTo(0, 0);
+      window.dispatchEvent(new Event('resize'));
+    }
+  }, 200);
+})();
+</script>
+<script>(function(){function c(){var b=a.contentDocument||(a.contentWindow&&a.contentWindow.document);if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a6fd522169c26f7b',t:'MTc5ODI1OTExOA=='};var l=window.parent.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=a6fd522169c26f7b',a=document.createElement('script');a.src=o?new URL(u,o).href:u;document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script></body>
+</html>
