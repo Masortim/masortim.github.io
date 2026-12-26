@@ -83,10 +83,11 @@ jobs:
 
       # Дневник занимает корень сайта и /diary/; приложение графа остаётся в /graph/.
       # /tufte/ публикуется целиком: CSS, JS, шрифты ET Book, примеры и образец.
+      # /clock/ — standalone-страница часов (один HTML без внешних зависимостей).
       - name: Assemble Site Artifact
         run: |
           rm -rf _site
-          mkdir -p _site/graph _site/diary _site/tufte
+          mkdir -p _site/graph _site/diary _site/tufte _site/clock
           cp -R graph/dist/. _site/graph/
           cp index.html _site/index.html
           mkdir -p _site/newsletter
@@ -116,6 +117,7 @@ jobs:
           # вместе со шрифтом.
           cp -R fonts _site/fonts
           cp -R diary/. _site/diary/
+          cp -R clock/. _site/clock/
           cp tufte/tufte-universal.css _site/tufte/
           cp tufte/tufte-universal.js _site/tufte/
           cp tufte/*.html _site/tufte/

@@ -1817,7 +1817,10 @@ main.container{margin:0 auto}
 /* Auto-start: enter the site's built-in "fill the page" mode (data-expanded="page")
    immediately on load, without a click and without true desktop fullscreen.
    Trick: pretend Fullscreen API is disabled, so the clock's own fallback
-   switches to page mode (fixed, inset: 0, 100dvh of the browser window). */
+   switches to page mode (fixed, inset: 0, 100dvh of the browser window).
+   The click goes through the clock's own setExpanded(), so fit(), paintFrame()
+   and the controls stay in sync. A direct dataset mutation here would bypass
+   that state and leave the clock un-fitted. */
 (function () {
   var a = document.getElementById('fullscreenClockApp');
   if (!a) return;
@@ -1825,15 +1828,7 @@ main.container{margin:0 auto}
   try { Object.defineProperty(document, 'webkitFullscreenEnabled', { value: false, configurable: true }); } catch (e) {}
   var btn = document.getElementById('fullscreenClockBtnFullscreen');
   if (btn) btn.click();
-  setTimeout(function () {
-    if (a.dataset.expanded !== 'page' && !document.fullscreenElement && !document.webkitFullscreenElement) {
-      document.documentElement.classList.add('fsc-lock');
-      a.dataset.expanded = 'page';
-      window.scrollTo(0, 0);
-      window.dispatchEvent(new Event('resize'));
-    }
-  }, 200);
 })();
 </script>
-<script>(function(){function c(){var b=a.contentDocument||(a.contentWindow&&a.contentWindow.document);if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a6fd522169c26f7b',t:'MTc5ODI1OTExOA=='};var l=window.parent.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=a6fd522169c26f7b',a=document.createElement('script');a.src=o?new URL(u,o).href:u;document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script></body>
+</body>
 </html>
